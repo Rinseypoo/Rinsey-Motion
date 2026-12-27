@@ -52,10 +52,21 @@ export function Timeline(props: Props) {
 
   const shown = drag ? (drag.edge === 'start' ? trimStart : trimEnd)(project, drag.id, drag.delta) : project;
 
+  const target = useRef(0);
+  target.current = frame * ppf;
+  const retries = useRef<ReturnType<typeof setTimeout>[]>([]);
   const follow = () => {
-    if (!userScrolling.current) scroll.current?.scrollTo({ x: frame * ppf, animated: false });
+    const go = () => {
+      if (!userScrolling.current) scroll.current?.scrollTo({ x: target.current, animated: false });
+    };
+    retries.current.forEach(clearTimeout);
+    go();
+    // Android can ignore a scroll sent while the content is still being laid out, which left
+    // the timeline at 0s on opening, so ask again once it has had time to settle.
+    retries.current = [setTimeout(go, 60), setTimeout(go, 300)];
   };
   useEffect(follow, [frame, ppf, width]);
+  useEffect(() => () => retries.current.forEach(clearTimeout), []);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (userScrolling.current) props.onScrub(clampFrame(project, e.nativeEvent.contentOffset.x / ppf));
