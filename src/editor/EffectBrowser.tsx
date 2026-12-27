@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Category, EFFECTS, EffectDef, effectDef } from '../core/effects';
 import { readList, writeList } from '../core/presets';
 import { store } from '../platform/services';
@@ -68,48 +69,51 @@ export function EffectBrowser({ onClose, onPick }: Props) {
 
   return (
     <Modal visible animationType="slide" onRequestClose={back}>
-      <View style={s.root}>
-        <View style={s.head}>
-          <IconButton icon={category || query !== null ? 'back' : 'close'} label="Close effect browser" onPress={back} />
-          {query === null ? (
-            <Text style={s.title}>{category ? CATEGORIES.find((c) => c.id === category)!.name : 'Effect Browser'}</Text>
-          ) : (
-            <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Search effects" placeholderTextColor={color.dim} style={s.search} />
-          )}
-          <IconButton icon="search" label="Search effects" onPress={() => setQuery(query === null ? '' : null)} />
-        </View>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-          {query !== null ? (
-            <>
-              {grid(found)}
-              {!!query && found.length === 0 && <Text style={s.dim}>No effect has that name.</Text>}
-            </>
-          ) : category ? (
-            grid(EFFECTS.filter((e) => e.category === category))
-          ) : (
-            <>
-              {recent.length > 0 && (
-                <>
-                  <Text style={s.section}>Recent</Text>
-                  {grid(recent)}
-                </>
-              )}
-              <Text style={s.section}>Categories</Text>
-              <View style={s.categories}>
-                {CATEGORIES.map((c) => (
-                  <Pressable key={c.id} style={s.category} onPress={() => setCategory(c.id)} accessibilityRole="button" accessibilityLabel={c.name}>
-                    <View style={s.cover}>
-                      <EffectThumbnail def={effectDef(c.cover)!} size={(width - 16 * 2 - 8) / 2} />
-                    </View>
-                    <Text style={s.categoryName}>{c.name}</Text>
-                    <Text style={s.count}>{EFFECTS.filter((e) => e.category === c.id).length} effects</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          )}
-        </ScrollView>
-      </View>
+      {/* A modal is its own window, so it has to work out the status bar space again. */}
+      <SafeAreaProvider>
+        <SafeAreaView style={s.root}>
+          <View style={s.head}>
+            <IconButton icon={category || query !== null ? 'back' : 'close'} label="Close effect browser" onPress={back} />
+            {query === null ? (
+              <Text style={s.title}>{category ? CATEGORIES.find((c) => c.id === category)!.name : 'Effect Browser'}</Text>
+            ) : (
+              <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Search effects" placeholderTextColor={color.dim} style={s.search} />
+            )}
+            <IconButton icon="search" label="Search effects" onPress={() => setQuery(query === null ? '' : null)} />
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+            {query !== null ? (
+              <>
+                {grid(found)}
+                {!!query && found.length === 0 && <Text style={s.dim}>No effect has that name.</Text>}
+              </>
+            ) : category ? (
+              grid(EFFECTS.filter((e) => e.category === category))
+            ) : (
+              <>
+                {recent.length > 0 && (
+                  <>
+                    <Text style={s.section}>Recent</Text>
+                    {grid(recent)}
+                  </>
+                )}
+                <Text style={s.section}>Categories</Text>
+                <View style={s.categories}>
+                  {CATEGORIES.map((c) => (
+                    <Pressable key={c.id} style={s.category} onPress={() => setCategory(c.id)} accessibilityRole="button" accessibilityLabel={c.name}>
+                      <View style={s.cover}>
+                        <EffectThumbnail def={effectDef(c.cover)!} size={(width - 16 * 2 - 8) / 2} />
+                      </View>
+                      <Text style={s.categoryName}>{c.name}</Text>
+                      <Text style={s.count}>{EFFECTS.filter((e) => e.category === c.id).length} effects</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

@@ -8,6 +8,7 @@
     "android": { "package": "com.rinsemotion.editor", "versionCode": 4 },
     "ios": { "bundleIdentifier": "com.rinsemotion.editor", "supportsTablet": true },
     "plugins": [
+      "./plugins/no-gwp-asan",
       ["expo-image-picker", { "photosPermission": "Rinse Motion needs your photos and videos so you can add them to projects." }],
       ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
     ]

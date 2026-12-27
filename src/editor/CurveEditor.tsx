@@ -10,8 +10,11 @@ import { PanelProps } from './panel';
 const SIZE = 150;
 /** Room above and below for overshoot. */
 const PAD = 34;
+/** Room at the sides so the handles at either end are not cut off. */
+const SIDE = 10;
+const WIDTH = SIZE + SIDE * 2;
 
-const px = (x: number) => x * SIZE;
+const px = (x: number) => SIDE + x * SIZE;
 const py = (y: number) => PAD + (1 - y) * SIZE;
 
 /** Graph editor for the stretch between the two keyframes around the playhead. */
@@ -63,11 +66,11 @@ export function CurveEditor(props: PanelProps & { targets: Target[]; title: stri
         </Text>
       ) : (
         <View style={s.body}>
-          <View style={{ width: SIZE, height: SIZE + PAD * 2 }}>
-            <Svg width={SIZE} height={SIZE + PAD * 2} style={s.svg}>
-              <Path d={`M0 ${py(0)}H${SIZE}M0 ${py(1)}H${SIZE}`} stroke={color.line} strokeWidth={1} />
-              <Line x1={0} y1={py(0)} x2={px(x1)} y2={py(y1)} stroke={color.dim} strokeWidth={1.5} />
-              <Line x1={SIZE} y1={py(1)} x2={px(x2)} y2={py(y2)} stroke={color.dim} strokeWidth={1.5} />
+          <View style={{ width: WIDTH, height: SIZE + PAD * 2 }}>
+            <Svg width={WIDTH} height={SIZE + PAD * 2} style={s.svg}>
+              <Path d={`M${px(0)} ${py(0)}H${px(1)}M${px(0)} ${py(1)}H${px(1)}`} stroke={color.line} strokeWidth={1} />
+              <Line x1={px(0)} y1={py(0)} x2={px(x1)} y2={py(y1)} stroke={color.dim} strokeWidth={1.5} />
+              <Line x1={px(1)} y1={py(1)} x2={px(x2)} y2={py(y2)} stroke={color.dim} strokeWidth={1.5} />
               <Path d={path} stroke={color.cyan} strokeWidth={3} fill="none" />
               {progress !== null && (
                 <>
@@ -107,7 +110,7 @@ const s = StyleSheet.create({
   preset: { paddingVertical: 8, alignItems: 'center', borderRadius: radius.s, backgroundColor: color.raised },
   presetText: { color: color.text, fontSize: 13, fontWeight: '600' },
   title: { color: color.text, fontWeight: '700' },
-  body: { flex: 1, flexDirection: 'row', gap: 20 },
+  body: { flex: 1, flexDirection: 'row', gap: 12 },
   svg: { backgroundColor: color.surface, borderRadius: radius.s, overflow: 'visible' },
   handle: { position: 'absolute', width: 44, height: 44 },
   dim: { color: color.dim },
