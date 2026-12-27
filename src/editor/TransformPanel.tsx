@@ -57,7 +57,7 @@ export function TransformPanel(props: PanelProps & { onCurve: (targets: Transfor
   const gesture = useRef<Gesture | null>(null);
 
   const [responder] = useState(() => {
-    const pinch = (touches: { pageX: number; pageY: number }[]) => {
+    const pinch = (touches: readonly { pageX: number; pageY: number }[]) => {
       const [a, b] = touches;
       const x = b!.pageX - a!.pageX;
       const y = b!.pageY - a!.pageY;
