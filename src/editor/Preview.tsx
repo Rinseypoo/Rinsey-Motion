@@ -37,6 +37,23 @@ function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   const anchorX = (t.anchorX / 100) * canvas.width;
   const anchorY = (t.anchorY / 100) * canvas.height;
 
+  // Tiles repeats the picture itself, so it works in the picture's own box and the clip's
+  // position, scale and rotation move the whole repeating pattern. The rest work on the canvas.
+  const tiles = frame.passes.filter((pass) => pass.type === 'tiles' && programs.get(pass.type));
+  const boxWidth = (sideways ? raw.height : raw.width) * fit;
+  const boxHeight = (sideways ? raw.width : raw.height) * fit;
+  const place = [
+    { translateX: canvas.width / 2 + (t.x / 100) * canvas.width + anchorX },
+    { translateY: canvas.height / 2 + (t.y / 100) * canvas.height + anchorY },
+    { rotate: (t.rotation * Math.PI) / 180 },
+    { scaleX: t.scaleX / 100 },
+    { scaleY: t.scaleY / 100 },
+    { translateX: -anchorX },
+    { translateY: -anchorY },
+  ];
+  const source = [{ rotate: (turn * Math.PI) / 180 }, { scale: fit }, { translateX: -raw.width / 2 }, { translateY: -raw.height / 2 }];
+  const edge = tiles.length ? 'clamp' : 'decal';
+
   let node = (
     <ImageShader
       image={image}
@@ -45,28 +62,23 @@ function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
       width={raw.width}
       height={raw.height}
       fit="fill"
-      tx="decal"
-      ty="decal"
-      transform={[
-        { translateX: canvas.width / 2 + (t.x / 100) * canvas.width + anchorX },
-        { translateY: canvas.height / 2 + (t.y / 100) * canvas.height + anchorY },
-        { rotate: (t.rotation * Math.PI) / 180 },
-        { scaleX: t.scaleX / 100 },
-        { scaleY: t.scaleY / 100 },
-        { translateX: -anchorX },
-        { translateY: -anchorY },
-        { rotate: (turn * Math.PI) / 180 },
-        { scale: fit },
-        { translateX: -raw.width / 2 },
-        { translateY: -raw.height / 2 },
-      ]}
+      tx={edge}
+      ty={edge}
+      transform={[...(tiles.length ? [{ translateX: boxWidth / 2 }, { translateY: boxHeight / 2 }] : place), ...source]}
     />
   );
-  frame.passes.forEach((pass, i) => {
+  const rest = frame.passes.filter((pass) => !tiles.includes(pass));
+  [...tiles, ...rest].forEach((pass, i) => {
     const program = programs.get(pass.type);
     if (!program) return;
+    const box = i < tiles.length ? [boxWidth, boxHeight] : [canvas.width, canvas.height];
     node = (
-      <Shader key={`${i}-${pass.type}`} source={program} uniforms={{ size: [canvas.width, canvas.height], time: frame.time, ...pass.uniforms }}>
+      <Shader
+        key={`${i}-${pass.type}`}
+        source={program}
+        uniforms={{ size: box, time: frame.time, ...pass.uniforms }}
+        // The last tiles pass carries the pattern from the picture's box onto the canvas.
+        transform={i === tiles.length - 1 ? [...place, { translateX: -boxWidth / 2 }, { translateY: -boxHeight / 2 }] : undefined}>
         {node}
       </Shader>
     );

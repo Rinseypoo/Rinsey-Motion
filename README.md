@@ -1,4 +1,4 @@
-# Rinse Motion: Stage 1
+# Rinse Motion
 
 A mobile video editor built with React Native (Expo SDK 58) and TypeScript.
 
@@ -19,13 +19,22 @@ The test build is signed with the template's debug key. It is not for the Play S
     npm run android     # needs Android Studio
     npm run ios         # needs a Mac with Xcode
 
-## Stage 1 device checklist
+## What works
 
-- [ ] Create a project, import a video and an image
-- [ ] Split, trim (handles and buttons), duplicate, move, delete, undo, redo
-- [ ] Play across several clips
-- [ ] Force-close the app, reopen: clips, playhead and zoom are unchanged
-- [ ] Rename, duplicate and delete a project
-- [ ] Import a large video (1 GB or more)
+- Projects with autosave and recovery, video and image import
+- Timeline: split, trim, duplicate, move, delete, undo, redo
+- Move, scale, stretch, rotate, opacity and anchor with a trackpad and two-finger gestures
+- Keyframes on transforms and effect settings, with a curve editor
+- Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize and color
 
-See `docs/ARCHITECTURE.md` for what is not built yet.
+Not built yet: layers, export, text, audio editing, masks, blend modes, speed ramps, 3D and presets.
+
+## Phone checklist
+
+- [ ] Import a video, scrub it, and check the picture follows the playhead
+- [ ] Drag the trackpad, pinch and rotate with two fingers
+- [ ] Add a keyframe at two times and play
+- [ ] Add Oscillate, Tiles, a blur and Color
+- [ ] Force-close the app and reopen: edits are still there
+
+See `docs/ARCHITECTURE.md` for how it works and what is left.
