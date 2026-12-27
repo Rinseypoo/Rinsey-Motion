@@ -1,0 +1,337 @@
+export interface ParamDef {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  def: number;
+  /** Turns the parameter into a picker; the value is the index. */
+  choices?: string[];
+}
+
+export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color';
+
+export interface EffectDef {
+  type: string;
+  name: string;
+  category: Category;
+  params: ParamDef[];
+  /** Body of the SkSL program. Absent for motion effects and Gaussian blur. */
+  sksl?: string;
+}
+
+const p = (key: string, label: string, min: number, max: number, def: number): ParamDef => ({ key, label, min, max, def });
+const pick = (key: string, label: string, choices: string[], def = 0): ParamDef => ({
+  key,
+  label,
+  min: 0,
+  max: choices.length - 1,
+  def,
+  choices,
+});
+
+const motion = (type: string, name: string, params: ParamDef[]): EffectDef => ({ type, name, category: 'Motion', params });
+const fx = (type: string, name: string, category: Category, params: ParamDef[], sksl: string): EffectDef => ({
+  type,
+  name,
+  category,
+  params,
+  sksl,
+});
+
+/*
+ * Shaders work in canvas space. Lengths are percentages of the canvas, never pixels,
+ * so a preview and a larger export look the same.
+ */
+export const EFFECTS: EffectDef[] = [
+  motion('oscillate', 'Oscillate', [
+    pick('target', 'Affects', ['Position', 'Rotation', 'Scale', 'Opacity']),
+    pick('wave', 'Wave', ['Sine', 'Square', 'Triangle', 'Sawtooth']),
+    p('frequency', 'Frequency (Hz)', 0, 20, 2),
+    p('amplitude', 'Amplitude', 0, 100, 8),
+    p('phase', 'Phase (°)', 0, 360, 0),
+    p('offset', 'Offset', -100, 100, 0),
+    p('direction', 'Direction (°)', 0, 360, 0),
+    p('speed', 'Speed (×)', 0, 4, 1),
+    p('start', 'Start (s)', 0, 60, 0),
+    p('end', 'End (s, 60 = clip end)', 0, 60, 60),
+    p('damping', 'Damping', 0, 10, 0),
+  ]),
+  motion('shake', 'Shake', [p('amount', 'Amount', 0, 50, 6), p('speed', 'Speed', 1, 60, 18), p('rotation', 'Rotation (°)', 0, 45, 3), p('decay', 'Decay', 0, 10, 0)]),
+  motion('wiggle', 'Wiggle', [p('amount', 'Amount', 0, 50, 5), p('speed', 'Speed', 0.1, 10, 2), p('rotation', 'Rotation (°)', 0, 45, 0)]),
+  motion('bounce', 'Bounce', [p('height', 'Height', 0, 60, 10), p('frequency', 'Bounces per s', 0.2, 8, 2), p('damping', 'Damping', 0, 10, 1.5)]),
+  motion('swing', 'Swing', [p('angle', 'Angle (°)', 0, 90, 12), p('frequency', 'Frequency (Hz)', 0.1, 8, 1), p('damping', 'Damping', 0, 10, 0)]),
+  motion('spin', 'Rotation', [p('speed', 'Degrees per s', -1080, 1080, 90)]),
+  motion('zoom', 'Zoom', [p('from', 'From (%)', 10, 400, 140), p('to', 'To (%)', 10, 400, 100), p('time', 'Duration (s)', 0.05, 10, 0.4)]),
+
+  { type: 'gaussian', name: 'Gaussian Blur', category: 'Blur', params: [p('radius', 'Radius', 0, 10, 1.5)] },
+  fx('directional', 'Motion / Directional Blur', 'Blur', [p('length', 'Length', 0, 30, 6), p('angle', 'Angle (°)', 0, 360, 0)], `
+half4 main(float2 q) {
+  float a = angle * 0.0174533;
+  float2 d = float2(cos(a), sin(a)) * length_ * 0.01 * size.x;
+  half4 c = half4(0.0);
+  for (int i = 0; i < 16; i++) c += image.eval(q + d * (float(i) / 15.0 - 0.5));
+  return c / 16.0;
+}`),
+  fx('zoomblur', 'Zoom Blur', 'Blur', [p('amount', 'Amount', 0, 50, 12), p('centerX', 'Center X', 0, 100, 50), p('centerY', 'Center Y', 0, 100, 50)], `
+half4 main(float2 q) {
+  float2 m = size * float2(centerX, centerY) * 0.01;
+  half4 c = half4(0.0);
+  for (int i = 0; i < 16; i++) c += image.eval(m + (q - m) * (1.0 - amount * 0.01 * float(i) / 15.0));
+  return c / 16.0;
+}`),
+  fx('radial', 'Radial Blur', 'Blur', [p('angle', 'Angle (°)', 0, 60, 10)], `
+half4 main(float2 q) {
+  float2 v = q - size * 0.5;
+  half4 c = half4(0.0);
+  for (int i = 0; i < 16; i++) {
+    float a = angle * 0.0174533 * (float(i) / 15.0 - 0.5);
+    c += image.eval(size * 0.5 + float2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)));
+  }
+  return c / 16.0;
+}`),
+  fx('box', 'Box Blur', 'Blur', [p('radius', 'Radius', 0, 8, 1.5)], `
+half4 main(float2 q) {
+  float r = radius * 0.01 * size.x;
+  half4 c = half4(0.0);
+  for (int x = 0; x < 5; x++)
+    for (int y = 0; y < 5; y++) c += image.eval(q + float2(float(x) - 2.0, float(y) - 2.0) * r * 0.5);
+  return c / 25.0;
+}`),
+
+  fx('tiles', 'Tiles', 'Distort', [
+    p('countX', 'Tile count X', 1, 12, 1),
+    p('countY', 'Tile count Y', 1, 12, 1),
+    p('scale', 'Scale (%)', 10, 400, 100),
+    p('offsetX', 'Offset X', -100, 100, 0),
+    p('offsetY', 'Offset Y', -100, 100, 0),
+    p('rotation', 'Rotation (°)', -180, 180, 0),
+    p('centerX', 'Center X', 0, 100, 50),
+    p('centerY', 'Center Y', 0, 100, 50),
+    pick('mirror', 'Mirror edges', ['Off', 'On'], 1),
+    pick('repeat', 'Repeat', ['Off', 'On'], 1),
+    p('blend', 'Edge blending', 0, 50, 0),
+  ], `
+half4 main(float2 q) {
+  float2 m = size * float2(centerX, centerY) * 0.01;
+  float a = -rotation * 0.0174533;
+  float2 v = q - m;
+  v = float2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)) / (scale * 0.01);
+  float2 u = (v + m) / size - float2(offsetX, offsetY) * 0.01;
+  if (repeat_ < 0.5 && (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0)) return half4(0.0);
+  float2 t = (u - 0.5) * float2(floor(countX + 0.5), floor(countY + 0.5)) + 0.5;
+  float2 f = fract(t);
+  if (mirror > 0.5) f = mix(f, 1.0 - f, mod(floor(t), 2.0));
+  half4 c = image.eval(f * size);
+  if (blend > 0.0) {
+    float2 e = min(f, 1.0 - f);
+    float k = 0.5 * (1.0 - smoothstep(0.0, blend * 0.01, min(e.x, e.y)));
+    c = mix(c, image.eval((1.0 - f) * size), k);
+  }
+  return c;
+}`),
+  fx('mirror', 'Mirror', 'Distort', [pick('side', 'Keep', ['Left', 'Right', 'Top', 'Bottom']), p('center', 'Center', 5, 95, 50)], `
+half4 main(float2 q) {
+  float2 m = size * center * 0.01;
+  if (side < 0.5) { if (q.x > m.x) q.x = 2.0 * m.x - q.x; }
+  else if (side < 1.5) { if (q.x < m.x) q.x = 2.0 * m.x - q.x; }
+  else if (side < 2.5) { if (q.y > m.y) q.y = 2.0 * m.y - q.y; }
+  else { if (q.y < m.y) q.y = 2.0 * m.y - q.y; }
+  return image.eval(q);
+}`),
+  fx('kaleidoscope', 'Kaleidoscope', 'Distort', [p('segments', 'Segments', 2, 24, 6), p('angle', 'Angle (°)', 0, 360, 0)], `
+half4 main(float2 q) {
+  float2 v = q - size * 0.5;
+  float wedge = 6.2831853 / floor(segments + 0.5);
+  float a = mod(atan(v.y, v.x), wedge);
+  a = abs(a - wedge * 0.5) + angle * 0.0174533;
+  return image.eval(size * 0.5 + float2(cos(a), sin(a)) * length(v));
+}`),
+  fx('wave', 'Wave Warp', 'Distort', [p('amplitude', 'Amplitude', 0, 20, 3), p('wavelength', 'Wavelength', 2, 100, 25), p('speed', 'Speed', -10, 10, 1), pick('axis', 'Waves move', ['Sideways', 'Up and down'])], `
+half4 main(float2 q) {
+  float amp = amplitude * 0.01 * size.x;
+  float len = wavelength * 0.01 * size.x;
+  if (axis < 0.5) q.x += amp * sin(6.2831853 * (q.y / len + time * speed));
+  else q.y += amp * sin(6.2831853 * (q.x / len + time * speed));
+  return image.eval(q);
+}`),
+  fx('ripple', 'Ripple', 'Distort', [p('amplitude', 'Amplitude', 0, 10, 2), p('wavelength', 'Wavelength', 2, 60, 12), p('speed', 'Speed', -10, 10, 2)], `
+half4 main(float2 q) {
+  float2 v = q - size * 0.5;
+  float d = length(v);
+  float s = sin(6.2831853 * (d / (wavelength * 0.01 * size.x) - time * speed));
+  return image.eval(q + v / max(d, 0.001) * s * amplitude * 0.01 * size.x);
+}`),
+  fx('twirl', 'Twirl', 'Distort', [p('angle', 'Angle (°)', -720, 720, 120), p('radius', 'Radius', 5, 150, 60)], `
+half4 main(float2 q) {
+  float2 v = q - size * 0.5;
+  float k = max(0.0, 1.0 - length(v) / (radius * 0.01 * size.x));
+  float a = angle * 0.0174533 * k * k;
+  return image.eval(size * 0.5 + float2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)));
+}`),
+  fx('bulge', 'Bulge / Pinch', 'Distort', [p('strength', 'Pinch ← → Bulge', -100, 100, 50), p('radius', 'Radius', 5, 150, 60)], `
+half4 main(float2 q) {
+  float2 v = q - size * 0.5;
+  float r = radius * 0.01 * size.x;
+  float d = length(v) / r;
+  if (d < 1.0 && d > 0.0) v *= pow(d, strength * 0.008);
+  return image.eval(size * 0.5 + v);
+}`),
+  fx('turbulence', 'Turbulence', 'Distort', [p('amount', 'Amount', 0, 20, 3), p('scale', 'Detail', 1, 40, 8), p('speed', 'Speed', 0, 10, 1)], `
+float hash(float2 v) { return fract(sin(dot(v, float2(127.1, 311.7))) * 43758.5453); }
+float noise(float2 v) {
+  float2 i = floor(v);
+  float2 f = fract(v);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + float2(1.0, 0.0)), f.x), mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), f.x), f.y);
+}
+half4 main(float2 q) {
+  float2 u = q / size.x * scale + time * speed;
+  float2 d = float2(noise(u), noise(u + float2(19.3, 7.1))) - 0.5;
+  return image.eval(q + d * amount * 0.02 * size.x);
+}`),
+
+  fx('rgbsplit', 'RGB Split', 'Stylize', [p('amount', 'Amount', 0, 10, 1.5), p('angle', 'Angle (°)', 0, 360, 0)], `
+half4 main(float2 q) {
+  float a = angle * 0.0174533;
+  float2 d = float2(cos(a), sin(a)) * amount * 0.01 * size.x;
+  half4 r = image.eval(q + d);
+  half4 g = image.eval(q);
+  half4 b = image.eval(q - d);
+  return half4(r.r, g.g, b.b, max(g.a, max(r.a, b.a)));
+}`),
+  fx('chromatic', 'Chromatic Aberration', 'Stylize', [p('amount', 'Amount', 0, 10, 2)], `
+half4 main(float2 q) {
+  float2 m = size * 0.5;
+  float k = amount * 0.01;
+  half4 g = image.eval(q);
+  return half4(image.eval(m + (q - m) * (1.0 - k)).r, g.g, image.eval(m + (q - m) * (1.0 + k)).b, g.a);
+}`),
+  fx('glow', 'Glow', 'Stylize', [p('intensity', 'Intensity', 0, 300, 120), p('radius', 'Radius', 0, 10, 3), p('threshold', 'Threshold', 0, 100, 55)], `
+half4 main(float2 q) {
+  half4 base = image.eval(q);
+  half3 sum = half3(0.0);
+  for (int i = 0; i < 24; i++) {
+    float a = float(i) * 2.399963;
+    float r = radius * 0.01 * size.x * sqrt((float(i) + 0.5) / 24.0) * 2.0;
+    half4 s = image.eval(q + float2(cos(a), sin(a)) * r);
+    sum += max(s.rgb - threshold * 0.01, half3(0.0));
+  }
+  half3 g = clamp(sum / 24.0 * intensity * 0.03, half3(0.0), half3(1.0));
+  return half4(min(base.rgb + g * (1.0 - base.rgb), half3(base.a)), base.a);
+}`),
+  fx('sharpen', 'Sharpen', 'Stylize', [p('amount', 'Amount', 0, 300, 100)], `
+half4 main(float2 q) {
+  float d = size.x / 540.0;
+  half4 c = image.eval(q);
+  half4 n = image.eval(q + float2(d, 0.0)) + image.eval(q - float2(d, 0.0)) + image.eval(q + float2(0.0, d)) + image.eval(q - float2(0.0, d));
+  half3 o = c.rgb + (c.rgb - n.rgb * 0.25) * amount * 0.02;
+  return half4(clamp(o, half3(0.0), half3(c.a)), c.a);
+}`),
+  fx('pixelate', 'Pixelate', 'Stylize', [p('block', 'Block size', 0.3, 15, 3)], `
+half4 main(float2 q) {
+  float b = block * 0.01 * size.x;
+  return image.eval((floor(q / b) + 0.5) * b);
+}`),
+  fx('edges', 'Edge Detection', 'Stylize', [p('strength', 'Strength', 50, 600, 250)], `
+half4 main(float2 q) {
+  float d = size.x / 540.0;
+  half3 x = image.eval(q + float2(d, 0.0)).rgb - image.eval(q - float2(d, 0.0)).rgb;
+  half3 y = image.eval(q + float2(0.0, d)).rgb - image.eval(q - float2(0.0, d)).rgb;
+  float a = image.eval(q).a;
+  return half4(min(sqrt(x * x + y * y) * strength * 0.01, half3(a)), a);
+}`),
+  fx('vignette', 'Vignette', 'Stylize', [p('amount', 'Amount', 0, 100, 70), p('radius', 'Radius', 0, 100, 45), p('softness', 'Softness', 1, 100, 45)], `
+half4 main(float2 q) {
+  half4 c = image.eval(q);
+  float d = length(q / size - 0.5) * 1.41421;
+  float k = smoothstep(radius * 0.01, (radius + softness) * 0.01, d) * amount * 0.01;
+  return half4(c.rgb * (1.0 - k), c.a);
+}`),
+  fx('grain', 'Noise / Grain', 'Stylize', [p('amount', 'Amount', 0, 100, 25)], `
+half4 main(float2 q) {
+  half4 c = image.eval(q);
+  float2 v = floor(q / size.x * 720.0) + fract(time * 13.0) * 100.0;
+  float n = fract(sin(dot(v, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return half4(clamp(c.rgb + n * amount * 0.008 * c.a, half3(0.0), half3(c.a)), c.a);
+}`),
+  fx('vhs', 'VHS', 'Stylize', [p('amount', 'Amount', 0, 100, 50)], `
+half4 main(float2 q) {
+  float k = amount * 0.01;
+  float line = floor(q.y / size.y * 240.0);
+  float j = fract(sin(line * 91.7 + floor(time * 24.0) * 7.3) * 43758.5453) - 0.5;
+  float x = q.x + j * k * 0.012 * size.x;
+  float d = k * 0.012 * size.x;
+  half4 g = image.eval(float2(x, q.y));
+  half3 c = half3(image.eval(float2(x + d, q.y)).r, g.g, image.eval(float2(x - d, q.y)).b);
+  c *= 1.0 - k * 0.25 * mod(line, 2.0);
+  return half4(c, g.a);
+}`),
+  fx('glitch', 'Glitch', 'Stylize', [p('amount', 'Amount', 0, 100, 40), p('block', 'Band height', 1, 25, 6), p('speed', 'Speed', 1, 30, 10)], `
+half4 main(float2 q) {
+  float row = floor(q.y / (block * 0.01 * size.y));
+  float seed = fract(sin(row * 12.9898 + floor(time * speed) * 78.233) * 43758.5453);
+  float shift = seed > 0.7 ? (seed - 0.85) * amount * 0.012 * size.x : 0.0;
+  float x = q.x + shift;
+  half4 g = image.eval(float2(x, q.y));
+  return half4(image.eval(float2(x + shift * 0.4, q.y)).r, g.g, image.eval(float2(x - shift * 0.4, q.y)).b, g.a);
+}`),
+
+  fx('color', 'Color Correction', 'Color', [
+    p('exposure', 'Exposure', -100, 100, 0),
+    p('brightness', 'Brightness', -100, 100, 0),
+    p('contrast', 'Contrast', -100, 100, 0),
+    p('saturation', 'Saturation', -100, 100, 0),
+    p('temperature', 'Temperature', -100, 100, 0),
+    p('tint', 'Tint', -100, 100, 0),
+    p('hue', 'Hue (°)', -180, 180, 0),
+    p('highlights', 'Highlights', -100, 100, 0),
+    p('shadows', 'Shadows', -100, 100, 0),
+    p('whites', 'Whites', -100, 100, 0),
+    p('blacks', 'Blacks', -100, 100, 0),
+  ], `
+half4 main(float2 q) {
+  half4 src = image.eval(q);
+  if (src.a <= 0.0) return src;
+  float3 c = src.rgb / src.a;
+  c *= pow(2.0, exposure * 0.02);
+  c += brightness * 0.004;
+  float black = -blacks * 0.0015;
+  float white = 1.0 - whites * 0.0015;
+  c = (c - black) / (white - black);
+  float l = dot(c, float3(0.2126, 0.7152, 0.0722));
+  c += shadows * 0.003 * (1.0 - smoothstep(0.0, 0.6, l));
+  c += highlights * 0.003 * smoothstep(0.4, 1.0, l);
+  c = (c - 0.5) * (1.0 + contrast * 0.01) + 0.5;
+  c.r += temperature * 0.0015;
+  c.b -= temperature * 0.0015;
+  c.g -= tint * 0.0015;
+  float a = hue * 0.0174533;
+  float3 k = float3(0.57735);
+  c = c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
+  c = mix(float3(dot(c, float3(0.2126, 0.7152, 0.0722))), c, 1.0 + saturation * 0.01);
+  return half4(clamp(c, 0.0, 1.0) * src.a, src.a);
+}`),
+  fx('invert', 'Color Inversion', 'Color', [p('amount', 'Amount', 0, 100, 100)], `
+half4 main(float2 q) {
+  half4 c = image.eval(q);
+  return half4(mix(c.rgb, c.a - c.rgb, amount * 0.01), c.a);
+}`),
+  fx('posterize', 'Posterize', 'Color', [p('levels', 'Levels', 2, 16, 5)], `
+half4 main(float2 q) {
+  half4 c = image.eval(q);
+  if (c.a <= 0.0) return c;
+  float n = floor(levels + 0.5) - 1.0;
+  return half4(floor(c.rgb / c.a * n + 0.5) / n * c.a, c.a);
+}`),
+];
+
+export const effectDef = (type: string): EffectDef | undefined => EFFECTS.find((e) => e.type === type);
+
+/** Parameter names that clash with SkSL words get a trailing underscore. */
+export const uniformName = (key: string): string => (key === 'length' || key === 'repeat' ? `${key}_` : key);
+
+/** Complete program. Uniform order is size, time, then the parameters as listed. */
+export function shaderSource(def: EffectDef): string {
+  const uniforms = def.params.map((param) => `uniform float ${uniformName(param.key)};`).join('\n');
+  return `uniform shader image;\nuniform float2 size;\nuniform float time;\n${uniforms}\n${def.sksl}`;
+}

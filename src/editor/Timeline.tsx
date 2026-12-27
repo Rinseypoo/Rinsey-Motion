@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, NativeScrollEvent, NativeSyntheticEvent, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { keyframeFrames } from '../core/edit';
 import { Project } from '../core/model';
 import { clampFrame, placedClips, totalFrames, trimEnd, trimStart } from '../core/timeline';
 import { mediaUri } from '../platform/services';
@@ -123,6 +124,11 @@ export function Timeline(props: Props) {
                       {(c.durationFrames / project.fps).toFixed(2)}s
                     </Text>
                   </View>
+                  {keyframeFrames(c)
+                    .filter((f) => f >= c.inFrame && f < c.inFrame + c.durationFrames)
+                    .map((f) => (
+                      <View key={f} pointerEvents="none" style={[s.key, { left: (f - c.inFrame) * ppf - 4 }]} />
+                    ))}
                   {selected &&
                     (['start', 'end'] as const).map((edge) => {
                       // Dragging the start right removes frames; dragging the end right adds them.
@@ -161,6 +167,7 @@ const s = StyleSheet.create({
   clipName: { color: color.text, fontSize: 12, fontWeight: '600' },
   clipTime: { color: color.dim, fontSize: 11 },
   handle: { position: 'absolute', top: 0, bottom: 0, width: 18, backgroundColor: color.cyan, alignItems: 'center', justifyContent: 'center' },
+  key: { position: 'absolute', bottom: 4, width: 8, height: 8, backgroundColor: color.cyan, transform: [{ rotate: '45deg' }] },
   grip: { width: 3, height: 22, borderRadius: 2, backgroundColor: color.bg },
   playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: color.text },
 });

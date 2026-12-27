@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type AssetKind = 'video' | 'image';
 export type Fps = 24 | 30 | 60;
@@ -16,12 +16,57 @@ export interface Asset {
   addedAt: number;
 }
 
+/** Cubic bezier x1, y1, x2, y2 for the segment that starts at a keyframe. */
+export type Curve = [number, number, number, number];
+
+export interface Keyframe {
+  /** Source frame of the clip, so animation stays put through trims and splits. */
+  f: number;
+  v: number;
+  curve: Curve;
+}
+
+/** A number that is constant, or animated once it has keyframes (kept sorted by frame). */
+export interface Animated {
+  value: number;
+  keys: Keyframe[];
+}
+
+export const TRANSFORM_DEFAULTS = {
+  x: 0,
+  y: 0,
+  scaleX: 100,
+  scaleY: 100,
+  rotation: 0,
+  opacity: 100,
+  anchorX: 0,
+  anchorY: 0,
+};
+export type TransformProp = keyof typeof TRANSFORM_DEFAULTS;
+export type Transform = Record<TransformProp, Animated>;
+
+export const still = (value: number): Animated => ({ value, keys: [] });
+
+export function defaultTransform(): Transform {
+  const entries = Object.entries(TRANSFORM_DEFAULTS).map(([k, v]) => [k, still(v)]);
+  return Object.fromEntries(entries) as Transform;
+}
+
+export interface Effect {
+  id: string;
+  type: string;
+  enabled: boolean;
+  params: Record<string, Animated>;
+}
+
 /** Times are whole frames at the project frame rate, so edits are frame exact. */
 export interface Clip {
   id: string;
   assetId: string;
   inFrame: number;
   durationFrames: number;
+  transform: Transform;
+  effects: Effect[];
 }
 
 export interface ViewState {
@@ -93,6 +138,11 @@ export function parseProject(text: string): Project {
   if (data.schemaVersion > SCHEMA_VERSION) {
     throw new UnsupportedVersionError('Project was saved by a newer version of the app');
   }
+  // Version 1 had no transforms or effects.
+  if (data.schemaVersion === 1 && Array.isArray(data.clips)) {
+    data.clips = data.clips.map((c) => ({ ...c, transform: defaultTransform(), effects: [] }));
+    data.schemaVersion = 2;
+  }
   const ok =
     data.schemaVersion === SCHEMA_VERSION &&
     typeof data.id === 'string' &&
@@ -111,7 +161,9 @@ export function parseProject(text: string): Project {
         typeof c.id === 'string' &&
         !!data.assets[c.assetId] &&
         isCount(c.inFrame, 0) &&
-        isCount(c.durationFrames, 1),
+        isCount(c.durationFrames, 1) &&
+        typeof c.transform === 'object' &&
+        Array.isArray(c.effects),
     );
   if (!ok) throw new Error('Project data is damaged');
   return data;

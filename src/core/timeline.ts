@@ -1,4 +1,4 @@
-import { Asset, Clip, Project, newId } from './model';
+import { Asset, Clip, Project, defaultTransform, newId } from './model';
 
 /** Pure edit operations. Each returns a new project, or the same object if nothing changed. */
 
@@ -51,6 +51,8 @@ export function addAssets(p: Project, assets: Asset[]): Project {
       assetId: a.id,
       inFrame: 0,
       durationFrames: a.kind === 'image' ? IMAGE_DEFAULT_SECONDS * p.fps : sourceFrames(p, a),
+      transform: defaultTransform(),
+      effects: [],
     });
   }
   return { ...p, assets: map, clips };
@@ -86,13 +88,13 @@ export function trimStart(p: Project, clipId: string, delta: number): Project {
   if (i < 0) return p;
   const c = p.clips[i]!;
   const asset = p.assets[c.assetId]!;
-  // Stills have no source position, so only their length changes.
+  // A still can be stretched at either end; its position only anchors keyframes.
   const min = asset.kind === 'image' ? c.durationFrames - sourceFrames(p, asset) : -c.inFrame;
   const d = Math.max(min, Math.min(Math.round(delta), c.durationFrames - 1));
   if (d === 0) return p;
   return replaceAt(p, i, {
     ...c,
-    inFrame: asset.kind === 'image' ? 0 : c.inFrame + d,
+    inFrame: Math.max(0, c.inFrame + d),
     durationFrames: c.durationFrames - d,
   });
 }

@@ -24,6 +24,8 @@ jobs:
         run: npm run setup
       - name: Unit tests
         run: npm test
+      - name: Type check
+        run: npm run typecheck
       - name: Generate the Android project
         run: npx expo prebuild --platform android
       - name: Build APK
@@ -38,5 +40,32 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk rinse-motion.apk
           gh release create "build-${{ github.run_number }}" rinse-motion.apk --title "Rinse Motion build ${{ github.run_number }}" --notes "Test build from ${{ github.sha }}" --target "${{ github.sha }}"
-      - name: Type check
-        run: npm run typecheck
+
+  emulator-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rinse-motion-apk
+          path: apk
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: ./tools/smoke.sh
+      - name: Attach screenshots to the release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "build-${{ github.run_number }}" shots/* --clobber

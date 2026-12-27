@@ -2,14 +2,14 @@
   "expo": {
     "name": "Rinse Motion",
     "slug": "rinse-motion",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "android": { "package": "com.rinsemotion.editor" },
+    "android": { "package": "com.rinsemotion.editor", "versionCode": 2 },
     "ios": { "bundleIdentifier": "com.rinsemotion.editor", "supportsTablet": true },
     "plugins": [
       ["expo-image-picker", { "photosPermission": "Rinse Motion needs your photos and videos so you can add them to projects." }],
-      "expo-video"
+      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
     ]
   }
 }

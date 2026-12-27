@@ -1,10 +1,10 @@
 {
   "name": "rinse-motion",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
-    "setup": "npm install && npx expo install react react-native expo-file-system expo-video expo-image-picker expo-status-bar react-native-safe-area-context react-native-svg && npx expo install typescript @types/react -- --save-dev",
+    "setup": "npm install && npx expo install react react-native expo-file-system expo-image-picker @shopify/react-native-skia react-native-reanimated react-native-worklets expo-build-properties expo-status-bar react-native-safe-area-context react-native-svg && npx expo install typescript @types/react -- --save-dev",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "android": "expo run:android",

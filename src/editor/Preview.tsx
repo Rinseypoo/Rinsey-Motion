@@ -1,11 +1,234 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Image, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
-import { useEventListener } from 'expo';
-import { VideoView, useVideoPlayer } from 'expo-video';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { Blur, Canvas, Group, ImageShader, Paint, Rect, Shader, Skia, useImage, useVideo } from '@shopify/react-native-skia';
+import type { SkImage } from '@shopify/react-native-skia';
+import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { EFFECTS, shaderSource } from '../core/effects';
 import { Project } from '../core/model';
-import { clipAt, totalFrames } from '../core/timeline';
+import { FrameDescription, describeFrame } from '../core/render';
+import { PlacedClip, clipAt, totalFrames } from '../core/timeline';
 import { mediaUri } from '../platform/services';
 import { color } from '../ui/theme';
+
+/** Compiled once; an effect that fails to compile is reported instead of silently ignored. */
+const programs = new Map(EFFECTS.filter((e) => e.sksl).map((e) => [e.type, Skia.RuntimeEffect.Make(shaderSource(e))]));
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+interface SceneProps {
+  image: SkImage | ReturnType<typeof useVideo>['currentFrame'] | null;
+  raw: Size;
+  /** Rotation stored in the video file, in degrees. */
+  turn: number;
+  canvas: Size;
+  frame: FrameDescription;
+}
+
+/** Draws the source with its transform, then each effect over the result of the one before. */
+function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
+  if (!image || !raw.width || !raw.height) return null;
+  const t = frame.transform;
+  const sideways = turn === 90 || turn === 270;
+  const fit = Math.min(canvas.width / (sideways ? raw.height : raw.width), canvas.height / (sideways ? raw.width : raw.height));
+  const anchorX = (t.anchorX / 100) * canvas.width;
+  const anchorY = (t.anchorY / 100) * canvas.height;
+
+  let node = (
+    <ImageShader
+      image={image}
+      x={0}
+      y={0}
+      width={raw.width}
+      height={raw.height}
+      fit="fill"
+      tx="decal"
+      ty="decal"
+      transform={[
+        { translateX: canvas.width / 2 + (t.x / 100) * canvas.width + anchorX },
+        { translateY: canvas.height / 2 + (t.y / 100) * canvas.height + anchorY },
+        { rotate: (t.rotation * Math.PI) / 180 },
+        { scaleX: t.scaleX / 100 },
+        { scaleY: t.scaleY / 100 },
+        { translateX: -anchorX },
+        { translateY: -anchorY },
+        { rotate: (turn * Math.PI) / 180 },
+        { scale: fit },
+        { translateX: -raw.width / 2 },
+        { translateY: -raw.height / 2 },
+      ]}
+    />
+  );
+  frame.passes.forEach((pass, i) => {
+    const program = programs.get(pass.type);
+    if (!program) return;
+    node = (
+      <Shader key={`${i}-${pass.type}`} source={program} uniforms={{ size: [canvas.width, canvas.height], time: frame.time, ...pass.uniforms }}>
+        {node}
+      </Shader>
+    );
+  });
+
+  const rect = <Rect x={0} y={0} width={canvas.width} height={canvas.height} opacity={Math.max(0, Math.min(1, t.opacity / 100))}>{node}</Rect>;
+  if (frame.blur <= 0) return rect;
+  return (
+    <Group
+      layer={
+        <Paint>
+          <Blur blur={(frame.blur / 100) * canvas.width} mode="clamp" />
+        </Paint>
+      }>
+      {rect}
+    </Group>
+  );
+}
+
+interface LayerProps {
+  project: Project;
+  clip: PlacedClip;
+  frame: number;
+  playing: boolean;
+  canvas: Size;
+  onFrame: (frame: number) => void;
+  onEnd: () => void;
+}
+
+/** Moves past the current clip, or stops at the end of the timeline. */
+function finishClip(project: Project, clip: PlacedClip, onFrame: (f: number) => void, onEnd: () => void) {
+  const end = clip.startFrame + clip.durationFrames;
+  onFrame(Math.min(end, totalFrames(project)));
+  if (end >= totalFrames(project)) onEnd();
+}
+
+function StillLayer({ project, clip, frame, playing, canvas, onFrame, onEnd }: LayerProps) {
+  const image = useImage(mediaUri(project.assets[clip.assetId]!.file));
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
+
+  useEffect(() => {
+    if (!playing) return;
+    const from = Math.max(clip.startFrame, frameRef.current);
+    const began = Date.now();
+    let handle = 0;
+    const tick = () => {
+      const now = from + Math.floor(((Date.now() - began) / 1000) * project.fps);
+      if (now >= clip.startFrame + clip.durationFrames) return finishClip(project, clip, onFrame, onEnd);
+      onFrame(now);
+      handle = requestAnimationFrame(tick);
+    };
+    handle = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(handle);
+  }, [playing, clip.id]);
+
+  return (
+    <Canvas style={canvas}>
+      <Scene
+        image={image}
+        raw={{ width: image?.width() ?? 0, height: image?.height() ?? 0 }}
+        turn={0}
+        canvas={canvas}
+        frame={describeFrame(clip, offsetIn(clip, frame), project.fps)}
+      />
+    </Canvas>
+  );
+}
+
+const offsetIn = (clip: PlacedClip, frame: number) => Math.max(0, Math.min(frame - clip.startFrame, clip.durationFrames - 1));
+
+/** One per source file, so a clip change within the same file keeps its decoder. */
+function VideoLayer({ project, clip, frame, playing, canvas, onFrame, onEnd }: LayerProps) {
+  const paused = useSharedValue(true);
+  const seek = useSharedValue<number | null>(null);
+  const video = useVideo(mediaUri(project.assets[clip.assetId]!.file), { paused, seek });
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
+  const ready = video.duration > 0;
+  const [hasFrame, setHasFrame] = useState(false);
+  useAnimatedReaction(
+    () => video.currentFrame.value !== null,
+    (has, before) => {
+      if (has !== before) scheduleOnRN(setHasFrame, has);
+    },
+  );
+  const fps = project.fps;
+  const sourceMs = (at: number) => ((clip.inFrame + offsetIn(clip, at)) / fps) * 1000;
+
+  // Paused: show the frame under the playhead.
+  useEffect(() => {
+    if (playing || !ready) return;
+    paused.value = true;
+    seek.value = sourceMs(frame);
+  }, [playing, ready, frame, clip.id, clip.inFrame]);
+
+  // Playing: the decoder is the clock.
+  useEffect(() => {
+    if (!playing || !ready) return;
+    const end = clip.startFrame + clip.durationFrames;
+    const from = Math.max(clip.startFrame, Math.min(frameRef.current, end - 1));
+    const target = sourceMs(from);
+    const began = Date.now();
+    let settled = false;
+    let last = -1;
+    let lastMoved = began;
+    let handle = 0;
+    seek.value = target;
+    paused.value = false;
+
+    const tick = () => {
+      const ms = video.currentTime.value;
+      // Ignore stale positions reported before the seek lands.
+      settled = settled || Math.abs(ms - target) < 500 || Date.now() - began > 700;
+      if (ms !== last) {
+        last = ms;
+        lastMoved = Date.now();
+      }
+      const now = settled ? clip.startFrame + Math.floor((ms / 1000) * fps + 0.001) - clip.inFrame : from;
+      // A file can end slightly before its reported length, which would otherwise stall.
+      if (now >= end || (settled && Date.now() - lastMoved > 600 && ms > video.duration - 500)) {
+        return finishClip(project, clip, onFrame, onEnd);
+      }
+      onFrame(Math.max(clip.startFrame, now));
+      handle = requestAnimationFrame(tick);
+    };
+    handle = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(handle);
+      paused.value = true;
+    };
+  }, [playing, ready, clip.id]);
+
+  return (
+    <Canvas style={canvas}>
+      {/* A shader must not be built before its source image exists. */}
+      {hasFrame && (
+        <Scene
+          image={video.currentFrame}
+          raw={video.size}
+          turn={video.rotation}
+          canvas={canvas}
+          frame={describeFrame(clip, offsetIn(clip, frame), fps)}
+        />
+      )}
+    </Canvas>
+  );
+}
+
+/** A drawing error must not take the editor, and the unsaved work, down with it. */
+class Guard extends React.Component<{ resetKey: string; children: React.ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  componentDidUpdate(previous: { resetKey: string }) {
+    if (previous.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  static getDerivedStateFromError(e: unknown) {
+    return { error: String(e) };
+  }
+  render() {
+    return this.state.error ? <Text style={s.hint}>Preview failed: {this.state.error}</Text> : this.props.children;
+  }
+}
 
 interface Props {
   project: Project;
@@ -15,138 +238,42 @@ interface Props {
   onEnd: () => void;
 }
 
-/**
- * Stage 1 preview: one hardware decoder that follows the playhead.
- * There is a short pause when playback moves to a different source file.
- */
 export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
-  const player = useVideoPlayer(null);
-  const [box, setBox] = useState({ width: 0, height: 0 });
-  const [loaded, setLoaded] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const ended = useRef(false);
-  const frameRef = useRef(frame);
-  frameRef.current = frame;
-
+  const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const clip = clipAt(project, frame);
   const asset = clip ? project.assets[clip.assetId] : undefined;
-  const videoUri = asset?.kind === 'video' ? mediaUri(asset.file) : null;
-  const fps = project.fps;
 
-  const sourceSeconds = (at: number) => {
-    if (!clip) return 0;
-    const offset = Math.max(0, Math.min(at - clip.startFrame, clip.durationFrames - 1));
-    return (clip.inFrame + offset) / fps;
+  const size = useMemo(() => {
+    const scale = Math.min(box.width / project.width, box.height / project.height) || 0;
+    return { width: Math.floor(project.width * scale), height: Math.floor(project.height * scale) };
+  }, [box, project.width, project.height]);
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setBox({ width, height });
   };
-
-  useEventListener(player, 'playToEnd', () => {
-    ended.current = true;
-  });
-  useEventListener(player, 'statusChange', ({ error: e }) => setError(e ? e.message : null));
-
-  // The ref tracks what the player was last asked for, even while that load is still running.
-  const requested = useRef<string | null>(null);
-  useEffect(() => {
-    if (!videoUri) {
-      player.pause();
-      return;
-    }
-    if (videoUri === requested.current) return;
-    requested.current = videoUri;
-    setLoaded(null);
-    player.pause();
-    player
-      .replaceAsync(videoUri)
-      .then(() => requested.current === videoUri && setLoaded(videoUri))
-      .catch((e: unknown) => {
-        if (requested.current !== videoUri) return;
-        requested.current = null;
-        setError(String(e));
-        onEnd();
-      });
-  }, [videoUri, player]);
-
-  // Paused: show the exact frame under the playhead.
-  useEffect(() => {
-    if (!playing && videoUri && loaded === videoUri) {
-      player.pause();
-      player.currentTime = sourceSeconds(frame);
-    }
-  }, [playing, frame, loaded, videoUri, clip?.id, clip?.inFrame]);
-
-  // Playing: the video decoder is the clock for video clips, the system clock for stills.
-  useEffect(() => {
-    if (!playing) return;
-    if (!clip) {
-      onEnd();
-      return;
-    }
-    if (videoUri && loaded !== videoUri) return;
-
-    const end = clip.startFrame + clip.durationFrames;
-    const from = Math.max(clip.startFrame, Math.min(frameRef.current, end - 1));
-    const target = sourceSeconds(from);
-    const began = Date.now();
-    let settled = false;
-    let handle = 0;
-    ended.current = false;
-    if (videoUri) {
-      if (Math.abs(player.currentTime - target) > 0.08) player.currentTime = target;
-      player.play();
-    }
-
-    const finish = () => {
-      if (end >= totalFrames(project)) {
-        onFrame(totalFrames(project));
-        onEnd();
-      } else {
-        onFrame(end);
-      }
-    };
-
-    const tick = () => {
-      let now = from + Math.floor(((Date.now() - began) / 1000) * fps);
-      if (videoUri) {
-        const t = player.currentTime;
-        // Ignore stale positions reported before a seek has landed.
-        settled = settled || Math.abs(t - target) < 0.5 || Date.now() - began > 700;
-        now = settled ? clip.startFrame + Math.floor(t * fps + 0.001) - clip.inFrame : from;
-      }
-      if (now >= end || (videoUri && settled && ended.current)) {
-        finish();
-        return;
-      }
-      onFrame(Math.max(clip.startFrame, now));
-      handle = requestAnimationFrame(tick);
-    };
-    handle = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(handle);
-  }, [playing, loaded, videoUri, clip?.id]);
-
-  const scale = Math.min(box.width / project.width, box.height / project.height) || 0;
-  const size = { width: project.width * scale, height: project.height * scale };
-  const onLayout = (e: LayoutChangeEvent) => setBox(e.nativeEvent.layout);
+  const broken = clip?.effects.filter((e) => programs.has(e.type) && !programs.get(e.type)) ?? [];
 
   return (
     <View style={s.area} onLayout={onLayout}>
       <View style={[s.canvas, size]}>
-        <VideoView
-          player={player}
-          style={[StyleSheet.absoluteFill, { opacity: videoUri ? 1 : 0 }]}
-          contentFit="contain"
-          nativeControls={false}
-          surfaceType="textureView"
-        />
-        {asset?.kind === 'image' && <Image source={{ uri: mediaUri(asset.file) }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+        <Guard resetKey={`${clip?.id} ${clip?.effects.map((e) => `${e.id}${e.enabled}`).join()}`}>
+          {clip && asset?.kind === 'video' && (
+            <VideoLayer key={asset.id} {...{ project, clip, frame, playing, onFrame, onEnd }} canvas={size} />
+          )}
+          {clip && asset?.kind === 'image' && (
+            <StillLayer key={asset.id} {...{ project, clip, frame, playing, onFrame, onEnd }} canvas={size} />
+          )}
+        </Guard>
         {!clip && <Text style={s.hint}>Add a video or image to begin</Text>}
-        {!!error && <Text style={[s.hint, { color: color.danger }]}>Cannot play this file: {error}</Text>}
+        {broken.length > 0 && <Text style={s.hint}>Effect not supported on this device: {broken.map((e) => e.type).join(', ')}</Text>}
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  area: { flex: 1, alignItems: 'center', justifyContent: 'center', margin: 8 },
+  area: { flex: 1, alignItems: 'center', justifyContent: 'center', margin: 6 },
   canvas: { backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  hint: { color: color.dim, textAlign: 'center', padding: 12 },
+  hint: { position: 'absolute', color: color.dim, textAlign: 'center', padding: 12 },
 });

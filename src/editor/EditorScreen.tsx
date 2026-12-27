@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Autosaver } from '../core/autosave';
+import { Target, keyframeFrames } from '../core/edit';
 import { commit, redo, startHistory, undo } from '../core/history';
 import { Asset, Project, cleanName } from '../core/model';
 import * as T from '../core/timeline';
@@ -9,7 +10,12 @@ import { library, projects } from '../platform/services';
 import { AssetRow } from '../screens/LibraryScreens';
 import { Header, IconButton, RenameSheet, Sheet, s as kit } from '../ui/kit';
 import { color } from '../ui/theme';
+import { CurveEditor } from './CurveEditor';
+import { EffectsPanel } from './EffectsPanel';
+import { PanelProps } from './panel';
 import { Preview } from './Preview';
+import { Slider } from './Slider';
+import { MODE_PROPS, TransformPanel } from './TransformPanel';
 import { Timeline } from './Timeline';
 
 const MIN_ZOOM = 8;
@@ -17,7 +23,12 @@ const MAX_ZOOM = 240;
 
 export function EditorScreen({ initial, onClose }: { initial: Project; onClose: () => void }) {
   const [history, setHistory] = useState(() => startHistory(initial));
-  const project = history.present;
+  // An edit still under the finger. It becomes one undo step when the finger lifts.
+  const [draft, setDraft] = useState<Project | null>(null);
+  const draftRef = useRef<Project | null>(null);
+  const project = draft ?? history.present;
+  const [panel, setPanel] = useState<'transform' | 'effects' | null>(null);
+  const [curve, setCurve] = useState<{ targets: Target[]; title: string } | null>(null);
   const [rawFrame, setFrame] = useState(initial.view.playheadFrame);
   const frame = T.clampFrame(project, rawFrame);
   const [zoom, setZoom] = useState(initial.view.pxPerSecond);
@@ -52,8 +63,14 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     saveNow();
     onClose();
   };
-  const closeRef = useRef(close);
-  closeRef.current = close;
+  const backRef = useRef(close);
+  backRef.current = () => {
+    if (curve) setCurve(null);
+    else if (panel) {
+      done();
+      setPanel(null);
+    } else close();
+  };
 
   useEffect(() => {
     const state = AppState.addEventListener('change', (next) => {
@@ -63,7 +80,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       }
     });
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeRef.current();
+      backRef.current();
       return true;
     });
     return () => {
@@ -72,6 +89,21 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       saveNow();
     };
   }, []);
+
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const live = (op: (p: Project) => Project) => {
+    setPlaying(false);
+    // Always built on the committed state, so a drag never compounds.
+    draftRef.current = op(historyRef.current.present);
+    setDraft(draftRef.current);
+  };
+  const done = () => {
+    const next = draftRef.current;
+    draftRef.current = null;
+    setDraft(null);
+    if (next) setHistory((h) => commit(h, next));
+  };
 
   const apply = (op: (p: Project) => Project) => {
     setPlaying(false);
@@ -93,6 +125,27 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     if (!playing && frame >= T.totalFrames(project)) setFrame(0);
     setPlaying(!playing);
   };
+
+  const openPanel = (next: 'transform' | 'effects') => {
+    setPlaying(false);
+    setCurve(null);
+    setPanel(next);
+    if (under) setSelected(under.id);
+  };
+
+  // Panels edit the clip under the playhead.
+  const panelProps: PanelProps | null = under
+    ? {
+        clip: under,
+        at: under.inFrame + Math.max(0, Math.min(frame - under.startFrame, under.durationFrames - 1)),
+        onApply: apply,
+        onLive: live,
+        onDone: done,
+      }
+    : null;
+  const keys = under ? keyframeFrames(under).map((f) => under.startFrame + f - under.inFrame).filter((f) => f >= under.startFrame && f < under.startFrame + under.durationFrames) : [];
+  const previousKey = [...keys].reverse().find((f) => f < frame);
+  const nextKey = keys.find((f) => f > frame);
 
   const addFromDevice = async () => {
     setPlaying(false);
@@ -145,6 +198,28 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         {T.formatTime(frame, project.fps)} / {T.formatTime(T.totalFrames(project), project.fps)}
       </Text>
 
+      {panel && panelProps ? (
+        <View style={s.panel}>
+          <View style={s.panelHead}>
+            <View style={{ flex: 1 }}>
+              <Slider label="Playhead within clip" value={frame} min={under!.startFrame} max={under!.startFrame + under!.durationFrames - 1} onChange={(f) => seek(Math.round(f))} />
+            </View>
+            <IconButton icon="left" label="Previous keyframe" disabled={previousKey === undefined} onPress={() => seek(previousKey!)} />
+            <IconButton icon="right" label="Next keyframe" disabled={nextKey === undefined} onPress={() => seek(nextKey!)} />
+            <Pressable style={s.close} onPress={() => { done(); setPanel(null); setCurve(null); }} accessibilityRole="button">
+              <Text style={{ color: color.text, fontWeight: '700' }}>Done</Text>
+            </Pressable>
+          </View>
+          {curve ? (
+            <CurveEditor {...panelProps} targets={curve.targets} title={curve.title} onClose={() => setCurve(null)} />
+          ) : panel === 'transform' ? (
+            <TransformPanel {...panelProps} key={under!.id} onCurve={(props) => setCurve({ targets: props.map((prop) => ({ prop })), title: props.join(', ') })} />
+          ) : (
+            <EffectsPanel {...panelProps} key={under!.id} onCurve={(effectId, key) => setCurve({ targets: [{ effectId, key }], title: key })} />
+          )}
+        </View>
+      ) : (
+        <>
       <Timeline
         project={project}
         frame={frame}
@@ -159,6 +234,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       <ScrollView horizontal style={s.tools} contentContainerStyle={{ gap: 6, paddingHorizontal: 8, alignItems: 'center' }}>
         {busy ? <ActivityIndicator color={color.accent} style={{ width: 56 }} /> : <IconButton caption icon="media" label="Import" onPress={addFromDevice} />}
         <IconButton caption icon="library" label="Library" onPress={openLibrary} />
+        <IconButton caption icon="transform" label="Transform" tint={color.cyan} disabled={!under} onPress={() => openPanel('transform')} />
+        <IconButton caption icon="effects" label="Effects" tint={color.cyan} disabled={!under} onPress={() => openPanel('effects')} />
         <IconButton caption icon="split" label="Split" disabled={!inside} onPress={() => apply((p) => T.splitClip(p, target!.id, frame))} />
         <IconButton
           caption
@@ -186,6 +263,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           }}
         />
       </ScrollView>
+
+        </>
+      )}
 
       {renaming && (
         <RenameSheet
@@ -223,4 +303,7 @@ const s = StyleSheet.create({
   time: { color: color.text, textAlign: 'center', fontVariant: ['tabular-nums'], paddingBottom: 6 },
   tools: { flexGrow: 0, height: 68 },
   error: { color: color.danger, paddingHorizontal: 16, fontSize: 12 },
+  panel: { height: 300, backgroundColor: color.bg },
+  panelHead: { flexDirection: 'row', alignItems: 'center' },
+  close: { paddingHorizontal: 12, paddingVertical: 10 },
 });
