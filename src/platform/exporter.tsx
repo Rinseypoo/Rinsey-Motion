@@ -80,8 +80,10 @@ export async function exportVideo(
         const texture = video.nextImage();
         if (!texture) throw new Error(`Could not read a frame of ${asset.name}`);
         // The decoder reuses its buffer, so take a copy.
-        image = texture.makeNonTextureImage();
+        const copy = texture.makeNonTextureImage();
         texture.dispose();
+        if (!copy) throw new Error(`Could not read a frame of ${asset.name}`);
+        image = copy;
         turn = video.rotation();
       } else {
         let still = stills.get(asset.id);
@@ -108,6 +110,7 @@ export async function exportVideo(
         </>,
         size,
       );
+      if (!drawn) throw new Error('This phone could not draw a frame at that size. Try a smaller one.');
       const pixels = drawn.readPixels(0, 0, { ...size, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Premul });
       drawn.dispose();
       if (!borrowed) image.dispose();

@@ -51,6 +51,7 @@ export function EffectThumbnail({ def, size }: { def: EffectDef; size: number })
       SIZE,
     )
       .then((image) => {
+        if (!image) return;
         const made = `data:image/png;base64,${image.encodeToBase64()}`;
         image.dispose();
         cache.set(def.type, made);
