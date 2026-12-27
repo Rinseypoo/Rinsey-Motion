@@ -1,10 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { PanResponder, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { CURVES, bezier, segmentKey } from '../core/anim';
 import { Target, animatedOf, setEase } from '../core/edit';
 import { Curve } from '../core/model';
-import { Button } from '../ui/kit';
 import { color, radius } from '../ui/theme';
 import { PanelProps } from './panel';
 
@@ -15,12 +14,16 @@ const PAD = 34;
 const px = (x: number) => x * SIZE;
 const py = (y: number) => PAD + (1 - y) * SIZE;
 
-/** Graph editor for the segment that starts at the keyframe before the playhead. */
-export function CurveEditor(props: PanelProps & { targets: Target[]; title: string; onClose: () => void }) {
+/** Graph editor for the stretch between the two keyframes around the playhead. */
+export function CurveEditor(props: PanelProps & { targets: Target[]; title: string }) {
   const { clip, at, targets } = props;
   const target = targets.find((t) => animatedOf(clip, t).keys.length > 0);
   const key = target ? segmentKey(animatedOf(clip, target), at) : undefined;
   const curve: Curve = key?.curve ?? CURVES[0]!.curve;
+  const keys = target ? animatedOf(clip, target).keys : [];
+  const next = key ? keys[keys.findIndex((k) => k.f === key.f) + 1] : undefined;
+  // How far the playhead is through this stretch, to mark it on the graph.
+  const progress = key && next ? Math.max(0, Math.min(1, (at - key.f) / (next.f - key.f))) : null;
   const live = useRef({ props, curve });
   live.current = { props, curve };
   const [handles] = useState(() =>
@@ -51,12 +54,13 @@ export function CurveEditor(props: PanelProps & { targets: Target[]; title: stri
 
   return (
     <View style={s.root}>
-      <View style={s.head}>
-        <Text style={s.title}>Curve: {props.title}</Text>
-        <Button title="Done" onPress={props.onClose} />
-      </View>
-      {!key ? (
-        <Text style={s.dim}>Add keyframes first.</Text>
+      <Text numberOfLines={1} style={s.title}>
+        Graph: {props.title}
+      </Text>
+      {!next ? (
+        <Text style={s.dim}>
+          A graph needs two keyframes. Tap the diamond, drag the timeline to a later moment, then change the value.
+        </Text>
       ) : (
         <View style={s.body}>
           <View style={{ width: SIZE, height: SIZE + PAD * 2 }}>
@@ -65,6 +69,12 @@ export function CurveEditor(props: PanelProps & { targets: Target[]; title: stri
               <Line x1={0} y1={py(0)} x2={px(x1)} y2={py(y1)} stroke={color.dim} strokeWidth={1.5} />
               <Line x1={SIZE} y1={py(1)} x2={px(x2)} y2={py(y2)} stroke={color.dim} strokeWidth={1.5} />
               <Path d={path} stroke={color.cyan} strokeWidth={3} fill="none" />
+              {progress !== null && (
+                <>
+                  <Line x1={px(progress)} y1={0} x2={px(progress)} y2={SIZE + PAD * 2} stroke={color.line} strokeWidth={1} />
+                  <Circle cx={px(progress)} cy={py(bezier(curve, progress))} r={5} fill={color.text} />
+                </>
+              )}
               <Circle cx={px(x1)} cy={py(y1)} r={9} fill={color.accent} />
               <Circle cx={px(x2)} cy={py(y2)} r={9} fill={color.text} />
             </Svg>
@@ -77,7 +87,13 @@ export function CurveEditor(props: PanelProps & { targets: Target[]; title: stri
           </View>
           <ScrollView contentContainerStyle={{ gap: 5 }} style={{ flex: 1 }}>
             {CURVES.map((c) => (
-              <Button key={c.name} title={c.name} onPress={() => props.onApply((p) => setEase(p, clip.id, targets, at, c.curve))} />
+              <Pressable
+                key={c.name}
+                style={s.preset}
+                accessibilityRole="button"
+                onPress={() => props.onApply((p) => setEase(p, clip.id, targets, at, c.curve))}>
+                <Text style={s.presetText}>{c.name}</Text>
+              </Pressable>
             ))}
           </ScrollView>
         </View>
@@ -87,8 +103,9 @@ export function CurveEditor(props: PanelProps & { targets: Target[]; title: stri
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 12, gap: 6 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  root: { flex: 1, paddingHorizontal: 12, paddingTop: 6, gap: 6 },
+  preset: { paddingVertical: 8, alignItems: 'center', borderRadius: radius.s, backgroundColor: color.raised },
+  presetText: { color: color.text, fontSize: 13, fontWeight: '600' },
   title: { color: color.text, fontWeight: '700' },
   body: { flex: 1, flexDirection: 'row', gap: 20 },
   svg: { backgroundColor: color.surface, borderRadius: radius.s, overflow: 'visible' },

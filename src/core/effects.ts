@@ -8,7 +8,7 @@ export interface ParamDef {
   choices?: string[];
 }
 
-export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color';
+export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame';
 
 export interface EffectDef {
   type: string;
@@ -324,6 +324,62 @@ half4 main(float2 q) {
   return half4(floor(c.rgb / c.a * n + 0.5) / n * c.a, c.a);
 }`),
 ];
+
+/** Colors offered by the border and shadow effects. */
+const TONES = ['White', 'Black', 'Red', 'Yellow', 'Cyan', 'Purple'];
+const TONE_SKSL = `
+half3 pick(float i) {
+  if (i < 0.5) return half3(1.0, 1.0, 1.0);
+  if (i < 1.5) return half3(0.0, 0.0, 0.0);
+  if (i < 2.5) return half3(0.96, 0.25, 0.35);
+  if (i < 3.5) return half3(1.0, 0.85, 0.2);
+  if (i < 4.5) return half3(0.13, 0.83, 0.93);
+  return half3(0.55, 0.36, 0.96);
+}`;
+
+EFFECTS.push(
+  // Drawn just inside the picture's edge, so it shows even when the clip fills the screen.
+  fx('border', 'Border', 'Frame', [p('width', 'Width', 0, 10, 1.5), pick('tone', 'Color', TONES)], `${TONE_SKSL}
+half4 main(float2 q) {
+  half4 c = image.eval(q);
+  float w = width * 0.01 * size.x;
+  if (c.a <= 0.0 || w <= 0.0) return c;
+  float inside = 1.0;
+  for (int i = 0; i < 16; i++) {
+    float a = float(i) * 0.3926991;
+    inside = min(inside, image.eval(q + float2(cos(a), sin(a)) * w).a);
+  }
+  return mix(half4(pick(tone) * c.a, c.a), c, inside);
+}`),
+  // Falls outside the picture, so the clip has to be smaller than the screen to show it.
+  fx(
+    'shadow',
+    'Drop Shadow',
+    'Frame',
+    [
+      p('distance', 'Distance', 0, 20, 4),
+      p('angle', 'Angle (°)', 0, 360, 45),
+      p('softness', 'Softness', 0, 10, 2),
+      p('strength', 'Strength', 0, 100, 80),
+      pick('tone', 'Color', TONES, 5),
+    ],
+    `${TONE_SKSL}
+half4 main(float2 q) {
+  half4 c = image.eval(q);
+  if (c.a >= 1.0) return c;
+  float a = angle * 0.0174533;
+  float2 from = q - float2(cos(a), sin(a)) * distance * 0.01 * size.x;
+  float cover = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float turn = float(i) * 2.399963;
+    float r = softness * 0.01 * size.x * sqrt((float(i) + 0.5) / 24.0);
+    cover += image.eval(from + float2(cos(turn), sin(turn)) * r).a;
+  }
+  float s = cover / 24.0 * strength * 0.01;
+  return c + half4(pick(tone) * s, s) * (1.0 - c.a);
+}`,
+  ),
+);
 
 export const effectDef = (type: string): EffectDef | undefined => EFFECTS.find((e) => e.type === type);
 

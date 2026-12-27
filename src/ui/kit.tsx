@@ -29,6 +29,21 @@ const ICONS = {
   library: 'M5 4v16M10 4v16M14 5l5 14',
   gear: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
+  close: 'M6 6l12 12M18 6L6 18',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
+  cutStart: 'M12 3v18M21 8h-6v8h6M9 8H7M4 8H3M9 16H7M4 16H3M9 11v2',
+  cutBoth: 'M12 3v18M21 8h-6v8h6M3 8h6v8H3',
+  cutEnd: 'M12 3v18M3 8h6v8H3M15 8h2M20 8h1M15 16h2M20 16h1M15 11v2',
+  sound: 'M4 9h4l6-5v16l-6-5H4zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11',
+  muted: 'M4 9h4l6-5v16l-6-5H4zM17 9l5 6M22 9l-5 6',
+  color: 'M12 3c3 4 6 7.5 6 11a6 6 0 01-12 0c0-3.500 3-7 6-11zM9 15a3 3 0 003 3',
+  frame: 'M4 4h16v16H4zM8 8h8v8H8z',
+  opacity: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18M15 5v14M18 7.500v9',
+  arrange: 'M4 4h11v11H4zM9 15v5h11V9h-5',
+  star: 'M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.2-5.6-3.1-5.6 3.1 1.2-6.2L3 9.600l6.3-.8z',
+  keyAdd: 'M12 3l8 9-8 9-8-9zM12 9v6M9 12h6',
+  graph: 'M4 4v16h16M6 18c7 0 4-12 13-12',
+  reset: 'M5 12a7 7 0 107-7H8M10 2L7 5l3 3',
 };
 
 export type IconName = keyof typeof ICONS;
@@ -119,13 +134,19 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
 }
 
 /** Text entry dialog. Alert.prompt exists only on iOS, so this works on both. */
-export function RenameSheet(props: { initial: string; onClose: () => void; onSubmit: (name: string) => void }) {
+export function RenameSheet(props: {
+  initial: string;
+  title?: string;
+  action?: string;
+  onClose: () => void;
+  onSubmit: (name: string) => void;
+}) {
   const [value, setValue] = useState(props.initial);
   return (
     <Sheet visible onClose={props.onClose}>
-      <Text style={s.sheetTitle}>Rename project</Text>
+      <Text style={s.sheetTitle}>{props.title ?? 'Rename project'}</Text>
       <TextInput autoFocus selectTextOnFocus value={value} onChangeText={setValue} style={s.input} maxLength={80} />
-      <Button primary title="Save name" onPress={() => props.onSubmit(value)} />
+      <Button primary title={props.action ?? 'Save name'} onPress={() => props.onSubmit(value)} />
     </Sheet>
   );
 }

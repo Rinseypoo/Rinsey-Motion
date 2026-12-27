@@ -23,8 +23,8 @@ Rules that later stages must keep:
 | 2 | Layers, keyframes, graph editor, transforms, playback | All but layers |
 | 3 | Effects, oscillate, tiles, blur, shake, color | Built; no color curves or wheels |
 | 4 | 3D objects, camera, lighting, model import | Not started |
-| 5 | Presets, audio, text, masks | Not started |
-| 6 | Export, optimization, Android and iOS testing | Not started; iOS never run |
+| 5 | Presets, audio, text, masks | Presets and mute only |
+| 6 | Export, optimization, Android and iOS testing | Android export built; iOS never run |
 
 ## Preview
 
@@ -48,7 +48,10 @@ because the original stops at the nearest key frame. Recheck it when upgrading S
 - Preview uses one decoder, so changing source file pauses briefly.
 - Undo history is not kept after closing a project. The project itself is.
 
-## Export (not built)
+## Export
 
-Export has to draw the same frame descriptions with the same shaders and feed them to
-the hardware encoder, so the exported video matches the preview.
+`platform/exporter.tsx` draws each output frame with the same `Scene` and shaders as the
+preview, offscreen at the output size, and passes the pixels to `modules/rinse-export`
+(Kotlin). That encodes H.264, mixes the clips' sound to AAC and saves to the gallery.
+Android only. The speed is limited by reading pixels back and converting them on the CPU;
+an OpenGL path into the encoder's surface would be much faster.

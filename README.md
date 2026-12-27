@@ -25,9 +25,11 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Timeline: split, trim, duplicate, move, delete, undo, redo
 - Move, scale, stretch, rotate, opacity and anchor with a trackpad and two-finger gestures
 - Keyframes on transforms and effect settings, with a curve editor
-- Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize and color
+- Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize, color, border and shadow
+- Effect browser with previews, search and recent effects; saved presets
+- Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
 
-Not built yet: layers, export, text, audio editing, masks, blend modes, speed ramps, 3D and presets.
+Not built yet: layers, text, audio editing beyond mute, masks, blend modes, speed ramps and 3D.
 
 ## Phone checklist
 
@@ -36,5 +38,6 @@ Not built yet: layers, export, text, audio editing, masks, blend modes, speed ra
 - [ ] Add a keyframe at two times and play
 - [ ] Add Oscillate, Tiles, a blur and Color
 - [ ] Force-close the app and reopen: edits are still there
+- [ ] Export, then play the video from the gallery and listen to it
 
 See `docs/ARCHITECTURE.md` for how it works and what is left.

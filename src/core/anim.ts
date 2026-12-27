@@ -40,9 +40,15 @@ export const keyAt = (a: Animated, frame: number): Keyframe | undefined => a.key
 
 const insert = (keys: Keyframe[], key: Keyframe) => [...keys.filter((k) => k.f !== key.f), key].sort((a, b) => a.f - b.f);
 
-/** The keyframe that begins the segment containing a frame. */
-export const segmentKey = (a: Animated, frame: number): Keyframe | undefined =>
-  [...a.keys].reverse().find((k) => k.f <= frame) ?? a.keys[0];
+/**
+ * The keyframe that begins the segment containing a frame. On or past the last keyframe
+ * that is the segment leading up to it, so its curve can be edited right after adding it.
+ */
+export function segmentKey(a: Animated, frame: number): Keyframe | undefined {
+  let i = 0;
+  while (i + 2 < a.keys.length && a.keys[i + 1]!.f <= frame) i++;
+  return a.keys[i];
+}
 
 /** Sets the value at a frame. An animated property gets or updates a keyframe there. */
 export function setValue(a: Animated, frame: number, v: number): Animated {

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type AssetKind = 'video' | 'image';
 export type Fps = 24 | 30 | 60;
@@ -67,6 +67,8 @@ export interface Clip {
   durationFrames: number;
   transform: Transform;
   effects: Effect[];
+  /** Silences the clip's own sound, in the preview and in exports. */
+  muted?: boolean;
 }
 
 export interface ViewState {
@@ -143,6 +145,8 @@ export function parseProject(text: string): Project {
     data.clips = data.clips.map((c) => ({ ...c, transform: defaultTransform(), effects: [] }));
     data.schemaVersion = 2;
   }
+  // Version 3 added per-clip mute, which is off unless stored.
+  if (data.schemaVersion === 2) data.schemaVersion = 3;
   const ok =
     data.schemaVersion === SCHEMA_VERSION &&
     typeof data.id === 'string' &&

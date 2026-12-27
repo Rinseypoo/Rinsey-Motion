@@ -45,6 +45,8 @@ export const toggleKeyframe = (p: Project, clipId: string, targets: Target[], fr
 export const setEase = (p: Project, clipId: string, targets: Target[], frame: number, curve: Curve) =>
   targets.reduce((acc, t) => updateAnimated(acc, clipId, t, (a) => setCurve(a, frame, curve)), p);
 
+export const toggleMute = (p: Project, clipId: string) => updateClip(p, clipId, (c) => ({ ...c, muted: !c.muted }));
+
 export const resetTransform = (p: Project, clipId: string) => updateClip(p, clipId, (c) => ({ ...c, transform: defaultTransform() }));
 
 export function addEffect(p: Project, clipId: string, type: string): Project {

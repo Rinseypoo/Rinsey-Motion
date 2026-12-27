@@ -1,0 +1,131 @@
+import React, { useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Category, EFFECTS, EffectDef, effectDef } from '../core/effects';
+import { readList, writeList } from '../core/presets';
+import { store } from '../platform/services';
+import { IconButton } from '../ui/kit';
+import { color, radius } from '../ui/theme';
+import { EffectThumbnail } from './thumbnails';
+
+const CATEGORIES: { id: Category; name: string; cover: string }[] = [
+  { id: 'Motion', name: 'Move / Transform', cover: 'oscillate' },
+  { id: 'Blur', name: 'Blur', cover: 'zoomblur' },
+  { id: 'Distort', name: 'Distortion / Warp', cover: 'twirl' },
+  { id: 'Color', name: 'Color & Light', cover: 'invert' },
+  { id: 'Stylize', name: 'Stylize', cover: 'rgbsplit' },
+  { id: 'Frame', name: 'Border & Shadow', cover: 'border' },
+];
+
+const RECENT = 'recent-effects.json';
+
+function remember(type: string) {
+  try {
+    writeList(store, RECENT, [type, ...readList<string>(store, RECENT).filter((t) => t !== type)].slice(0, 8));
+  } catch {
+    // Losing the recent list is not worth interrupting the edit.
+  }
+}
+
+interface Props {
+  onClose: () => void;
+  onPick: (type: string) => void;
+}
+
+export function EffectBrowser({ onClose, onPick }: Props) {
+  const [category, setCategory] = useState<Category | null>(null);
+  const [query, setQuery] = useState<string | null>(null);
+  const [recent] = useState(() => readList<string>(store, RECENT).flatMap((t) => effectDef(t) ?? []));
+  const { width } = useWindowDimensions();
+  const cell = Math.floor((width - 16 * 2 - 10 * 3) / 4);
+
+  const grid = (list: EffectDef[]) => (
+    <View style={s.grid}>
+      {list.map((e) => (
+        <Pressable
+          key={e.type}
+          style={{ width: cell }}
+          accessibilityRole="button"
+          accessibilityLabel={e.name}
+          onPress={() => {
+            remember(e.type);
+            onPick(e.type);
+          }}>
+          <EffectThumbnail def={e} size={cell} />
+          <Text numberOfLines={2} style={s.name}>
+            {e.name}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  const back = () => {
+    if (query !== null) setQuery(null);
+    else if (category) setCategory(null);
+    else onClose();
+  };
+  const found = query ? EFFECTS.filter((e) => e.name.toLowerCase().includes(query.trim().toLowerCase())) : [];
+
+  return (
+    <Modal visible animationType="slide" onRequestClose={back}>
+      <View style={s.root}>
+        <View style={s.head}>
+          <IconButton icon={category || query !== null ? 'back' : 'close'} label="Close effect browser" onPress={back} />
+          {query === null ? (
+            <Text style={s.title}>{category ? CATEGORIES.find((c) => c.id === category)!.name : 'Effect Browser'}</Text>
+          ) : (
+            <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Search effects" placeholderTextColor={color.dim} style={s.search} />
+          )}
+          <IconButton icon="search" label="Search effects" onPress={() => setQuery(query === null ? '' : null)} />
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+          {query !== null ? (
+            <>
+              {grid(found)}
+              {!!query && found.length === 0 && <Text style={s.dim}>No effect has that name.</Text>}
+            </>
+          ) : category ? (
+            grid(EFFECTS.filter((e) => e.category === category))
+          ) : (
+            <>
+              {recent.length > 0 && (
+                <>
+                  <Text style={s.section}>Recent</Text>
+                  {grid(recent)}
+                </>
+              )}
+              <Text style={s.section}>Categories</Text>
+              <View style={s.categories}>
+                {CATEGORIES.map((c) => (
+                  <Pressable key={c.id} style={s.category} onPress={() => setCategory(c.id)} accessibilityRole="button" accessibilityLabel={c.name}>
+                    <View style={s.cover}>
+                      <EffectThumbnail def={effectDef(c.cover)!} size={(width - 16 * 2 - 8) / 2} />
+                    </View>
+                    <Text style={s.categoryName}>{c.name}</Text>
+                    <Text style={s.count}>{EFFECTS.filter((e) => e.category === c.id).length} effects</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#1A1C28' },
+  head: { flexDirection: 'row', alignItems: 'center', padding: 8, backgroundColor: '#272B3D' },
+  title: { flex: 1, textAlign: 'center', color: color.text, fontSize: 20, fontWeight: '600' },
+  search: { flex: 1, color: color.text, fontSize: 16, paddingVertical: 6, paddingHorizontal: 10 },
+  section: { color: color.text, fontSize: 17, fontWeight: '700' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  name: { color: color.text, fontSize: 11, textAlign: 'center', marginTop: 4 },
+  dim: { color: color.dim },
+  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  category: { flexBasis: '48%', flexGrow: 1, height: 92, borderRadius: radius.s, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#12131C' },
+  cover: { position: 'absolute', opacity: 0.35 },
+  categoryName: { color: color.text, fontSize: 15, fontWeight: '800', textAlign: 'center' },
+  count: { color: color.text, fontSize: 11, marginTop: 2 },
+});

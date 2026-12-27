@@ -29,7 +29,7 @@ interface SceneProps {
 }
 
 /** Draws the source with its transform, then each effect over the result of the one before. */
-function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
+export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   if (!image || !raw.width || !raw.height) return null;
   const t = frame.transform;
   const sideways = turn === 90 || turn === 270;
@@ -154,7 +154,11 @@ const offsetIn = (clip: PlacedClip, frame: number) => Math.max(0, Math.min(frame
 function VideoLayer({ project, clip, frame, playing, canvas, onFrame, onEnd }: LayerProps) {
   const paused = useSharedValue(true);
   const seek = useSharedValue<number | null>(null);
-  const video = useVideo(mediaUri(project.assets[clip.assetId]!.file), { paused, seek });
+  const volume = useSharedValue(clip.muted ? 0 : 1);
+  const video = useVideo(mediaUri(project.assets[clip.assetId]!.file), { paused, seek, volume });
+  useEffect(() => {
+    volume.value = clip.muted ? 0 : 1;
+  }, [clip.muted, clip.id]);
   const frameRef = useRef(frame);
   frameRef.current = frame;
   const ready = video.duration > 0;

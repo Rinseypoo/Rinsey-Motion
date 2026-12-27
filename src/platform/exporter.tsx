@@ -1,0 +1,130 @@
+import React from 'react';
+import { requireOptionalNativeModule } from 'expo';
+import { AlphaType, ColorType, Fill, Skia, drawAsImage } from '@shopify/react-native-skia';
+import type { SkImage } from '@shopify/react-native-skia';
+import { audioParts, exportFrameCount, exportSize, frameSource, videoBitrate } from '../core/exportPlan';
+import { Project } from '../core/model';
+import { describeFrame } from '../core/render';
+import { Scene } from '../editor/Preview';
+import { mediaUri } from './services';
+
+interface NativeExport {
+  start(width: number, height: number, fps: number, bitrate: number, totalSec: number, parts: object[]): Promise<void>;
+  addFrame(rgba: Uint8Array): Promise<void>;
+  finish(name: string): Promise<string>;
+  cancel(): Promise<void>;
+}
+
+const native = requireOptionalNativeModule<NativeExport>('RinseExport');
+
+export const canExport = !!native;
+
+export interface ExportOptions {
+  short: number;
+  fps: number;
+  bitsPerPixel: number;
+}
+
+const fileName = (project: Project) => {
+  const clean = project.name.replace(/[\\/:*?"<>|.\x00-\x1f]/g, '').trim() || 'Video';
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+  return `${clean} ${stamp}`;
+};
+
+/**
+ * Draws every frame with the same code as the preview and hands it to the phone's encoder.
+ * Resolves with where the file went, or null if cancelled.
+ */
+export async function exportVideo(
+  project: Project,
+  options: ExportOptions,
+  onProgress: (done: number, total: number) => void,
+  cancelled: () => boolean,
+): Promise<string | null> {
+  if (!native) throw new Error('Export is only built for Android so far.');
+  const size = exportSize(project, options.short);
+  const total = exportFrameCount(project, options.fps);
+  if (total === 0) throw new Error('Add a video or picture first.');
+
+  const videos = new Map<string, Awaited<ReturnType<typeof Skia.Video>>>();
+  const stills = new Map<string, SkImage>();
+
+  try {
+    await native.start(
+      size.width,
+      size.height,
+      options.fps,
+      videoBitrate(size.width, size.height, options.fps, options.bitsPerPixel),
+      total / options.fps,
+      audioParts(project).map(({ file, ...part }) => ({ uri: mediaUri(file), ...part })),
+    );
+    for (let i = 0; i < total; i++) {
+      if (cancelled()) {
+        await native.cancel();
+        return null;
+      }
+      const { clip, offset, sourceSec } = frameSource(project, i, options.fps);
+      const asset = project.assets[clip.assetId]!;
+      const uri = mediaUri(asset.file);
+
+      let image: SkImage;
+      let turn = 0;
+      let borrowed = false;
+      if (asset.kind === 'video') {
+        let video = videos.get(asset.id);
+        if (!video) {
+          video = await Skia.Video(uri);
+          videos.set(asset.id, video);
+        }
+        video.seek(sourceSec * 1000);
+        const texture = video.nextImage();
+        if (!texture) throw new Error(`Could not read a frame of ${asset.name}`);
+        // The decoder reuses its buffer, so take a copy.
+        image = texture.makeNonTextureImage();
+        texture.dispose();
+        turn = video.rotation();
+      } else {
+        let still = stills.get(asset.id);
+        if (!still) {
+          const loaded = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(uri));
+          if (!loaded) throw new Error(`Could not open ${asset.name}`);
+          still = loaded;
+          stills.set(asset.id, still);
+        }
+        image = still;
+        borrowed = true;
+      }
+
+      const drawn = await drawAsImage(
+        <>
+          <Fill color="black" />
+          <Scene
+            image={image}
+            raw={{ width: image.width(), height: image.height() }}
+            turn={turn}
+            canvas={size}
+            frame={describeFrame(clip, offset, project.fps)}
+          />
+        </>,
+        size,
+      );
+      const pixels = drawn.readPixels(0, 0, { ...size, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Premul });
+      drawn.dispose();
+      if (!borrowed) image.dispose();
+      if (!pixels) throw new Error('Could not read the drawn frame');
+      await native.addFrame(pixels as Uint8Array);
+      onProgress(i + 1, total);
+      if (i % 30 === 0) console.log(`export frame ${i + 1} of ${total}`);
+    }
+    const saved = await native.finish(fileName(project));
+    console.log(`export saved ${saved}`);
+    return saved;
+  } catch (e) {
+    console.log(`export failed: ${String(e)}`);
+    await native.cancel().catch(() => {});
+    throw e;
+  } finally {
+    videos.forEach((v) => (v as { dispose?: () => void }).dispose?.());
+    stills.forEach((s) => s.dispose());
+  }
+}

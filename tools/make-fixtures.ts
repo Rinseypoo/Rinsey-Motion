@@ -2,8 +2,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Asset, Project, createProject } from '../src/core/model';
-import { addAssets } from '../src/core/timeline';
-import { addEffect, setParam } from '../src/core/edit';
+import { addAssets, trimEnd, trimStart } from '../src/core/timeline';
+import { addEffect, setParam, toggleKeyframe } from '../src/core/edit';
 
 const root = 'tests/fixtures/device';
 const asset = (id: string, file: string, kind: Asset['kind'], width: number, height: number): Asset => ({
@@ -41,3 +41,22 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   p = addEffect(addEffect(addEffect(p, c, 'shake'), c, 'wave'), c, 'color');
   return param(p, c, 'color', 'saturation', -100);
 });
+
+// Two clips with sound, keyframes and effects, to be exported.
+{
+  const video = asset('a2', 'media/clip.mp4', 'video', 360, 640);
+  const image = asset('a1', 'media/still.png', 'image', 540, 960);
+  let p = addAssets(createProject('Smoke export', { width: 1080, height: 1920, fps: 30 }, 1000), [video, image]);
+  const [a, b] = [p.clips[0]!.id, p.clips[1]!.id];
+  p = trimEnd(trimStart(p, a, 15), a, -30);
+  p = trimEnd(p, b, -60);
+  p = toggleKeyframe(p, a, [{ prop: 'x' }], 15);
+  p = setParam(p, a, { prop: 'x' }, 59, 25);
+  p = addEffect(p, a, 'rgbsplit');
+  p = setParam(p, b, { prop: 'scaleX' }, 0, 60);
+  p = setParam(p, b, { prop: 'scaleY' }, 0, 60);
+  p = addEffect(addEffect(p, b, 'border'), b, 'shadow');
+  p = { ...p, id: 'smoke0', updatedAt: 20_000, revision: 1 };
+  fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
+  fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
+}

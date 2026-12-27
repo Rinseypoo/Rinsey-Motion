@@ -34,32 +34,88 @@ shot 02-home
 open() {
   tap 'Saved Projects' && tap "$1" && sleep 6
 }
-
-open 'Smoke still' && shot 03-still-tiles
-adb shell input keyevent 4; sleep 2
-open 'Smoke video' && shot 04-video-frame50
-tap 'Play' && shot 05-video-playing
-adb shell input keyevent 4; sleep 2
-open 'Smoke turned' && shot 06-rotated-video
-adb shell input keyevent 4; sleep 2
-open 'Smoke effects' && shot 07-video-effects
-tap 'Effects' && shot 08-effects-panel
-tap 'Done'
-if tap 'Transform'; then
+# Back closes panels, then the clip tools, then the editor.
+home() {
+  for _ in 1 2 3 4 5 6; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+    python3 tools/tap.py /tmp/ui.xml 'Saved Projects' >/dev/null 2>&1 && return 0
+    adb shell input keyevent 4
+    sleep 2
+  done
+  failed=1
+}
+# Prints the centre of an element without tapping it.
+find_at() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-  if at=$(python3 tools/tap.py /tmp/ui.xml Trackpad); then
+  python3 tools/tap.py /tmp/ui.xml "$1"
+}
+
+open 'Smoke still' && shot 03-still-tiles
+home
+open 'Smoke video' && shot 04-video-frame50
+tap 'Play' && shot 05-video-playing
+home
+open 'Smoke turned' && shot 06-rotated-video
+home
+
+open 'Smoke effects' && shot 07-video-effects
+tap 'Clip clip.mp4' && shot 08-clip-tools
+tap 'Effects' && shot 09-effects-panel
+if tap '+ Add Effect'; then
+  sleep 4
+  shot 10-effect-browser
+  tap 'Distortion / Warp' && sleep 4 && shot 11-effect-category
+  tap 'Twirl' && shot 12-effect-added
+fi
+tap 'Back to clip tools'
+if tap 'Move & Transform'; then
+  tap 'Add keyframe'
+  # Drag the timeline to an earlier moment, then move the picture to make a second keyframe.
+  if at=$(find_at 'Clip clip.mp4'); then
     read -r x y <<< "$at"
-    adb shell input swipe $x $y $((x + 250)) $((y - 40)) 600
+    adb shell input swipe 300 $y 520 $y 900
+    sleep 2
+  fi
+  if at=$(find_at 'Trackpad'); then
+    read -r x y <<< "$at"
+    adb shell input swipe $x $y $((x + 220)) $((y - 40)) 600
     sleep 3
-    shot 09-after-trackpad-drag
+    shot 13-keyframes
   else
+    failed=1
+  fi
+  tap 'Graph' && shot 14-graph
+fi
+tap 'Back to clip tools'
+if tap 'Presets'; then
+  tap "+ Save this clip's look" && tap 'Save preset' && shot 15-presets
+fi
+home
+
+# Export a real video and keep it with the screenshots.
+if open 'Smoke export' && tap 'Export'; then
+  shot 16-export-options
+  tap 'Export'
+  saved=''
+  for _ in $(seq 1 120); do
+    saved=$(adb shell 'ls "/sdcard/Movies/Rinse Motion/" 2>/dev/null' | tr -d '\r' | grep 'mp4$' | head -1)
+    [ -n "$saved" ] && break
+    sleep 5
+  done
+  sleep 3
+  shot 17-export-done
+  if [ -n "$saved" ]; then
+    adb pull "/sdcard/Movies/Rinse Motion/$saved" shots/export.mp4
+  else
+    echo 'No exported video appeared'
     failed=1
   fi
 fi
 
 adb logcat -d > shots/logcat.txt
-grep -nE 'FATAL EXCEPTION|ReactNativeJS|AndroidRuntime: ' shots/logcat.txt | head -60
+grep -nE 'FATAL EXCEPTION|ReactNativeJS|AndroidRuntime: ' shots/logcat.txt | head -80
 if grep -q 'FATAL EXCEPTION' shots/logcat.txt; then failed=1; fi
 if ! adb shell pidof $PKG >/dev/null; then echo 'App is not running at the end'; failed=1; fi
 exit $failed

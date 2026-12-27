@@ -157,11 +157,11 @@ export function Timeline(props: Props) {
 }
 
 const s = StyleSheet.create({
-  root: { height: 112, backgroundColor: color.surface },
-  ruler: { height: 24 },
+  root: { height: 96, backgroundColor: color.surface },
+  ruler: { height: 20 },
   tick: { position: 'absolute', top: 5, color: color.dim, fontSize: 10 },
-  track: { flexDirection: 'row', height: 70, marginTop: 6 },
-  clip: { height: 70, borderRadius: radius.s, overflow: 'hidden', borderWidth: 1, borderColor: color.bg, justifyContent: 'center' },
+  track: { flexDirection: 'row', height: 64, marginTop: 4 },
+  clip: { height: 64, borderRadius: radius.s, overflow: 'hidden', borderWidth: 1, borderColor: color.bg, justifyContent: 'center' },
   clipLabel: { position: 'absolute', left: 22, right: 2 },
   selected: { borderColor: color.cyan, borderWidth: 2 },
   clipName: { color: color.text, fontSize: 12, fontWeight: '600' },

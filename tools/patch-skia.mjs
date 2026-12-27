@@ -33,7 +33,8 @@ replace(
   `private boolean pendingSeek = false;
     private long seekStartedNs = 0;
     private long decodedUs = -1;
-    private boolean inputEnded = false;`,
+    private boolean inputEnded = false;
+    private boolean exact = false;`,
 );
 
 // Do not drain past the wanted frame while its image is still on the way.
@@ -63,6 +64,12 @@ replaceBlock(
         }
         targetUs = Math.max(0, targetUs);
 
+        // The wanted frame is already the one on show.
+        if (exact && !isPlaying && lastBuffer != null && Math.abs(targetUs - decodedUs) <= frameUs / 2) {
+            return;
+        }
+        exact = false;
+
         // A short step forward can carry on decoding; anything else restarts at a key frame.
         boolean carryOn = !inputEnded && decodedUs >= 0 && targetUs > decodedUs && targetUs - decodedUs < 1000000;
         if (!carryOn) {
@@ -77,6 +84,23 @@ replaceBlock(
         }
         pendingSeek = decodeUntil(targetUs - frameUs / 2);
         seekStartedNs = System.nanoTime();
+        // Wait for the picture to arrive, so that nextImage() right after a seek returns it.
+        // Export depends on this.
+        for (int tries = 0; pendingSeek && tries < 250; tries++) {
+            Image image = imageReader.acquireLatestImage();
+            if (image != null) {
+                lastBuffer = image.getHardwareBuffer();
+                image.close();
+                pendingSeek = false;
+                exact = true;
+            } else {
+                try {
+                    Thread.sleep(2);
+                } catch (InterruptedException e) {
+                    break;
+                }
+            }
+        }
     }
 
     /** Decodes without showing anything until the first frame at or after the given time. */
@@ -120,6 +144,9 @@ replaceBlock(
 
     `,
 );
+
+// Playing moves on from whatever a seek showed.
+replace('public void play() {', 'public void play() {\n        exact = false;');
 
 // Keep the position honest during playback too.
 replace(

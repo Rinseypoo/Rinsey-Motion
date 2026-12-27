@@ -1,14 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import { keyAt, valueAt } from '../core/anim';
-import { resetTransform, setParam, toggleKeyframe } from '../core/edit';
-import { Clip, Project, TRANSFORM_DEFAULTS, TransformProp } from '../core/model';
+import { valueAt } from '../core/anim';
+import { setParam } from '../core/edit';
+import { Clip, Project, TransformProp } from '../core/model';
 import { color, radius } from '../ui/theme';
-import { KeyButton } from './KeyButton';
 import { PanelProps } from './panel';
 
 const MODES = ['Move', 'Scale', 'Stretch', 'Rotate', 'Opacity', 'Anchor'] as const;
-type Mode = (typeof MODES)[number];
+export type Mode = (typeof MODES)[number];
 
 export const MODE_PROPS: Record<Mode, TransformProp[]> = {
   Move: ['x', 'y'],
@@ -48,9 +47,8 @@ interface Gesture {
  * Trackpad for placing the clip. One finger drags the current mode;
  * two fingers pinch to scale and twist to rotate in any mode.
  */
-export function TransformPanel(props: PanelProps & { onCurve: (targets: TransformProp[]) => void }) {
-  const { clip, at } = props;
-  const [mode, setMode] = useState<Mode>('Move');
+export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: Mode) => void }) {
+  const { clip, at, mode, onMode: setMode } = props;
   const [padWidth, setPadWidth] = useState(300);
   const live = useRef({ props, mode, padWidth });
   live.current = { props, mode, padWidth };
@@ -119,8 +117,6 @@ export function TransformPanel(props: PanelProps & { onCurve: (targets: Transfor
   });
 
   const targets = MODE_PROPS[mode];
-  const animated = targets.some((t) => clip.transform[t].keys.length > 0);
-  const onKey = targets.some((t) => !!keyAt(clip.transform[t], at));
   const readout = targets.map((t) => `${t} ${valueAt(clip.transform[t], at).toFixed(1)}`).join('   ');
 
   const nudge = (label: string, prop: TransformProp, by: number) => (
@@ -142,29 +138,7 @@ export function TransformPanel(props: PanelProps & { onCurve: (targets: Transfor
           </Pressable>
         ))}
       </View>
-      <View style={s.row}>
-        <Text style={[s.dim, { flex: 1 }]}>{readout}</Text>
-        <KeyButton
-          animated={animated}
-          onKey={onKey}
-          label={mode}
-          onPress={() => {
-            // Toggle all of the mode's properties together, even if only some have a key here.
-            const which = targets.filter((t) => (onKey ? !!keyAt(clip.transform[t], at) : true));
-            props.onApply((p) => toggleKeyframe(p, clip.id, which.map((prop) => ({ prop })), at));
-          }}
-        />
-        <Pressable style={s.nudge} disabled={!animated} onPress={() => props.onCurve(targets)} accessibilityRole="button">
-          <Text style={[s.small, !animated && { opacity: 0.3 }]}>Curve</Text>
-        </Pressable>
-        <Pressable
-          style={s.nudge}
-          accessibilityRole="button"
-          onPress={() => props.onApply((p) => resetTransform(p, clip.id))}
-          accessibilityLabel={`Reset all transforms to ${TRANSFORM_DEFAULTS.scaleX} percent`}>
-          <Text style={s.small}>Reset</Text>
-        </Pressable>
-      </View>
+      <Text style={s.dim}>{readout}</Text>
       <View {...responder.panHandlers} style={s.pad} onLayout={(e) => setPadWidth(e.nativeEvent.layout.width)} accessibilityLabel="Trackpad">
         <View pointerEvents="none" style={s.crossH} />
         <View pointerEvents="none" style={s.crossV} />
@@ -183,7 +157,7 @@ export function TransformPanel(props: PanelProps & { onCurve: (targets: Transfor
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 10, gap: 6 },
+  root: { flex: 1, padding: 8, gap: 6 },
   modes: { flexDirection: 'row', gap: 4 },
   mode: { flex: 1, paddingVertical: 7, alignItems: 'center', borderRadius: radius.s, backgroundColor: color.raised },
   modeOn: { backgroundColor: color.accent },
