@@ -20,7 +20,7 @@ const SHOW: Record<string, Record<string, number>> = {
   gaussian: { radius: 3 },
   box: { radius: 4 },
   border: { width: 6 },
-  shadow: { distance: 9 },
+  shadow: { reach: 9 },
   pixelate: { block: 6 },
 };
 

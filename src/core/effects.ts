@@ -357,7 +357,7 @@ half4 main(float2 q) {
     'Drop Shadow',
     'Frame',
     [
-      p('distance', 'Distance', 0, 20, 4),
+      p('reach', 'Distance', 0, 20, 4),
       p('angle', 'Angle (°)', 0, 360, 45),
       p('softness', 'Softness', 0, 10, 2),
       p('strength', 'Strength', 0, 100, 80),
@@ -368,7 +368,7 @@ half4 main(float2 q) {
   half4 c = image.eval(q);
   if (c.a >= 1.0) return c;
   float a = angle * 0.0174533;
-  float2 from = q - float2(cos(a), sin(a)) * distance * 0.01 * size.x;
+  float2 from = q - float2(cos(a), sin(a)) * reach * 0.01 * size.x;
   float cover = 0.0;
   for (int i = 0; i < 24; i++) {
     float turn = float(i) * 2.399963;
