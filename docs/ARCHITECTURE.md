@@ -20,11 +20,17 @@ Rules that later stages must keep:
 | Stage | Scope | Status |
 |---|---|---|
 | 1 | Interface, home, projects, saving, import, basic timeline | Done |
-| 2 | Layers, keyframes, graph editor, transforms, playback | All but layers |
+| 2 | Layers, keyframes, graph editor, transforms, playback | Built |
 | 3 | Effects, oscillate, tiles, blur, shake, color | Built; no color curves or wheels |
 | 4 | 3D objects, camera, lighting, model import | Not started |
 | 5 | Presets, audio, text, masks | Presets and mute only |
 | 6 | Export, optimization, Android and iOS testing | Android export built; iOS never run |
+
+## Layers in the editor
+
+`Project.clips` is the layer stack, bottom first, and each clip has its own `start` frame.
+The preview and the export draw every clip covering a frame in that order onto one canvas,
+so effects apply to their own layer only. The Android mixer adds the layers' sound together.
 
 ## Preview
 
@@ -42,10 +48,11 @@ because the original stops at the nearest key frame. Recheck it when upgrading S
 
 ## Limits
 
-- One main track; clips play back to back. Free positioning arrives with layers.
-- Reordering uses Move left / Move right, not drag and drop. Zoom uses buttons.
+- One clip per layer. Layers are reordered by holding and dragging, or Forward / Backward.
+- The preview runs at most four video decoders at once.
+- Zoom uses buttons.
 - Scrubbing backwards decodes from the previous key frame, so it can lag on large videos.
-- Preview uses one decoder, so changing source file pauses briefly.
+- While playing, the lowest video on screen is the clock; videos above it can drift slightly.
 - Undo history is not kept after closing a project. The project itself is.
 
 ## Export

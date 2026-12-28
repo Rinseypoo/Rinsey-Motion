@@ -7,7 +7,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { EFFECTS, shaderSource } from '../core/effects';
 import { Project } from '../core/model';
 import { FrameDescription, describeFrame } from '../core/render';
-import { PlacedClip, clipAt, totalFrames } from '../core/timeline';
+import { PlacedClip, clipsAt, placedClips, totalFrames } from '../core/timeline';
 import { mediaUri } from '../platform/services';
 import { color } from '../ui/theme';
 
@@ -98,69 +98,52 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   );
 }
 
-interface LayerProps {
-  project: Project;
-  clip: PlacedClip;
-  frame: number;
-  playing: boolean;
-  canvas: Size;
-  onFrame: (frame: number) => void;
-  onEnd: () => void;
+/** A decoded picture ready to draw, reported up by whatever is decoding it. */
+interface Source {
+  image: SceneProps['image'];
+  raw: Size;
+  turn: number;
+  /** Position of a playing video, in milliseconds. */
+  time?: { value: number };
+  duration?: number;
 }
 
-/** Moves past the current clip, or stops at the end of the timeline. */
-function finishClip(project: Project, clip: PlacedClip, onFrame: (f: number) => void, onEnd: () => void) {
-  const end = clip.startFrame + clip.durationFrames;
-  onFrame(Math.min(end, totalFrames(project)));
-  if (end >= totalFrames(project)) onEnd();
-}
+type Report = (key: string, source: Source | null) => void;
 
-function StillLayer({ project, clip, frame, playing, canvas, onFrame, onEnd }: LayerProps) {
-  const image = useImage(mediaUri(project.assets[clip.assetId]!.file));
-  const frameRef = useRef(frame);
-  frameRef.current = frame;
-
-  useEffect(() => {
-    if (!playing) return;
-    const from = Math.max(clip.startFrame, frameRef.current);
-    const began = Date.now();
-    let handle = 0;
-    const tick = () => {
-      const now = from + Math.floor(((Date.now() - began) / 1000) * project.fps);
-      if (now >= clip.startFrame + clip.durationFrames) return finishClip(project, clip, onFrame, onEnd);
-      onFrame(now);
-      handle = requestAnimationFrame(tick);
-    };
-    handle = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(handle);
-  }, [playing, clip.id]);
-
-  return (
-    <Canvas style={canvas}>
-      <Scene
-        image={image}
-        raw={{ width: image?.width() ?? 0, height: image?.height() ?? 0 }}
-        turn={0}
-        canvas={canvas}
-        frame={describeFrame(clip, offsetIn(clip, frame), project.fps)}
-      />
-    </Canvas>
-  );
-}
+/** Video decoders are scarce on phones, so the preview runs only this many at once. */
+const MAX_DECODERS = 4;
 
 const offsetIn = (clip: PlacedClip, frame: number) => Math.max(0, Math.min(frame - clip.startFrame, clip.durationFrames - 1));
+const covers = (clip: PlacedClip, frame: number) => frame >= clip.startFrame && frame < clip.startFrame + clip.durationFrames;
 
-/** One per source file, so a clip change within the same file keeps its decoder. */
-function VideoLayer({ project, clip, frame, playing, canvas, onFrame, onEnd }: LayerProps) {
+function StillSource({ id, uri, report }: { id: string; uri: string; report: Report }) {
+  const image = useImage(uri);
+  useEffect(() => {
+    report(id, image ? { image, raw: { width: image.width(), height: image.height() }, turn: 0 } : null);
+  }, [image]);
+  useEffect(() => () => report(id, null), []);
+  return null;
+}
+
+interface VideoProps {
+  id: string;
+  uri: string;
+  clip: PlacedClip;
+  frame: number;
+  fps: number;
+  playing: boolean;
+  report: Report;
+}
+
+/** One decoder. It plays while its clip is on screen, and otherwise waits on the right frame. */
+function VideoSource({ id, uri, clip, frame, fps, playing, report }: VideoProps) {
   const paused = useSharedValue(true);
   const seek = useSharedValue<number | null>(null);
   const volume = useSharedValue(clip.muted ? 0 : 1);
-  const video = useVideo(mediaUri(project.assets[clip.assetId]!.file), { paused, seek, volume });
+  const video = useVideo(uri, { paused, seek, volume });
   useEffect(() => {
     volume.value = clip.muted ? 0 : 1;
   }, [clip.muted, clip.id]);
-  const frameRef = useRef(frame);
-  frameRef.current = frame;
   const ready = video.duration > 0;
   const [hasFrame, setHasFrame] = useState(false);
   useAnimatedReaction(
@@ -169,67 +152,34 @@ function VideoLayer({ project, clip, frame, playing, canvas, onFrame, onEnd }: L
       if (has !== before) scheduleOnRN(setHasFrame, has);
     },
   );
-  const fps = project.fps;
-  const sourceMs = (at: number) => ((clip.inFrame + offsetIn(clip, at)) / fps) * 1000;
-
-  // Paused: show the frame under the playhead.
   useEffect(() => {
-    if (playing || !ready) return;
+    report(
+      id,
+      hasFrame ? { image: video.currentFrame, raw: video.size, turn: video.rotation, time: video.currentTime, duration: video.duration } : null,
+    );
+  }, [hasFrame, video.duration, video.size.width, video.size.height, video.rotation]);
+  useEffect(() => () => report(id, null), []);
+
+  const running = playing && covers(clip, frame);
+  const at = offsetIn(clip, frame);
+  const sourceMs = ((clip.inFrame + at) / fps) * 1000;
+
+  useEffect(() => {
+    if (running || !ready) return;
     paused.value = true;
-    seek.value = sourceMs(frame);
-  }, [playing, ready, frame, clip.id, clip.inFrame]);
+    seek.value = sourceMs;
+  }, [running, ready, at, clip.id, clip.inFrame]);
 
-  // Playing: the decoder is the clock.
   useEffect(() => {
-    if (!playing || !ready) return;
-    const end = clip.startFrame + clip.durationFrames;
-    const from = Math.max(clip.startFrame, Math.min(frameRef.current, end - 1));
-    const target = sourceMs(from);
-    const began = Date.now();
-    let settled = false;
-    let last = -1;
-    let lastMoved = began;
-    let handle = 0;
-    seek.value = target;
+    if (!running || !ready) return;
+    seek.value = sourceMs;
     paused.value = false;
-
-    const tick = () => {
-      const ms = video.currentTime.value;
-      // Ignore stale positions reported before the seek lands.
-      settled = settled || Math.abs(ms - target) < 500 || Date.now() - began > 700;
-      if (ms !== last) {
-        last = ms;
-        lastMoved = Date.now();
-      }
-      const now = settled ? clip.startFrame + Math.floor((ms / 1000) * fps + 0.001) - clip.inFrame : from;
-      // A file can end slightly before its reported length, which would otherwise stall.
-      if (now >= end || (settled && Date.now() - lastMoved > 600 && ms > video.duration - 500)) {
-        return finishClip(project, clip, onFrame, onEnd);
-      }
-      onFrame(Math.max(clip.startFrame, now));
-      handle = requestAnimationFrame(tick);
-    };
-    handle = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(handle);
       paused.value = true;
     };
-  }, [playing, ready, clip.id]);
+  }, [running, ready, clip.id]);
 
-  return (
-    <Canvas style={canvas}>
-      {/* A shader must not be built before its source image exists. */}
-      {hasFrame && (
-        <Scene
-          image={video.currentFrame}
-          raw={video.size}
-          turn={video.rotation}
-          canvas={canvas}
-          frame={describeFrame(clip, offsetIn(clip, frame), fps)}
-        />
-      )}
-    </Canvas>
-  );
+  return null;
 }
 
 /** A drawing error must not take the editor, and the unsaved work, down with it. */
@@ -256,8 +206,15 @@ interface Props {
 
 export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
-  const clip = clipAt(project, frame);
-  const asset = clip ? project.assets[clip.assetId] : undefined;
+  const [sources, setSources] = useState<Record<string, Source>>({});
+  const [report] = useState<Report>(() => (key, source) => {
+    setSources((all) => {
+      if (source) return { ...all, [key]: source };
+      if (!(key in all)) return all;
+      const { [key]: _gone, ...rest } = all;
+      return rest;
+    });
+  });
 
   const size = useMemo(() => {
     const scale = Math.min(box.width / project.width, box.height / project.height) || 0;
@@ -268,20 +225,114 @@ export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
     const { width, height } = e.nativeEvent.layout;
     setBox({ width, height });
   };
-  const broken = clip?.effects.filter((e) => programs.has(e.type) && !programs.get(e.type)) ?? [];
+
+  const fps = project.fps;
+  const total = totalFrames(project);
+  const active = clipsAt(project, frame);
+  const kind = (c: PlacedClip) => project.assets[c.assetId]!.kind;
+
+  // Decoders: what is on screen (topmost first), then what starts within the next second.
+  const soon = placedClips(project).filter((c) => c.startFrame > frame && c.startFrame <= frame + fps);
+  const videos = [...[...active].reverse(), ...soon].filter((c) => kind(c) === 'video').slice(0, MAX_DECODERS);
+  // A decoder is tied to a file, not a clip, so cutting between parts of one video reuses it.
+  const slots = useRef(new Map<string, string>());
+  for (const id of [...slots.current.keys()]) if (!videos.some((c) => c.id === id)) slots.current.delete(id);
+  for (const c of videos) {
+    if (slots.current.has(c.id)) continue;
+    const taken = new Set(slots.current.values());
+    let n = 0;
+    while (taken.has(`${c.assetId}#${n}`)) n++;
+    slots.current.set(c.id, `${c.assetId}#${n}`);
+  }
+  const keyOf = (c: PlacedClip) => (kind(c) === 'video' ? slots.current.get(c.id) : `still:${c.assetId}`);
+  const stills = [...new Set([...active, ...soon].filter((c) => kind(c) === 'image').map((c) => c.assetId))];
+
+  const live = useRef({ project, frame, total, sources, onFrame, onEnd, keyOf });
+  live.current = { project, frame, total, sources, onFrame, onEnd, keyOf };
+
+  // The clock. It follows the lowest video on screen so sound and picture stay together,
+  // and counts real time wherever there is no video to follow.
+  useEffect(() => {
+    if (!playing) return;
+    let position = live.current.frame;
+    let previous = Date.now();
+    let leader = '';
+    let since = previous;
+    let lastMs = -1;
+    let movedAt = previous;
+    let handle = 0;
+    const tick = () => {
+      const { project: p, total: end, sources: all, keyOf: key } = live.current;
+      const now = Date.now();
+      const passed = ((now - previous) / 1000) * p.fps;
+      previous = now;
+      const clip = clipsAt(p, Math.floor(position)).find((c) => p.assets[c.assetId]!.kind === 'video' && all[key(c) ?? '']);
+      if (clip?.id !== leader) {
+        leader = clip?.id ?? '';
+        since = movedAt = now;
+        lastMs = -1;
+      }
+      const source = clip ? all[key(clip)!] : undefined;
+      const ms = source?.time?.value ?? 0;
+      if (ms !== lastMs) {
+        lastMs = ms;
+        movedAt = now;
+      }
+      // A file can end slightly before its reported length, so a stuck decoder is not waited on.
+      if (clip && source && now - movedAt < 600) {
+        const at = clip.startFrame + (ms / 1000) * p.fps - clip.inFrame;
+        if (Math.abs(at - position) < p.fps) position = Math.max(position, at);
+        else if (now - since > 700) position += passed;
+      } else position += passed;
+
+      if (position >= end) {
+        live.current.onFrame(end);
+        return live.current.onEnd();
+      }
+      live.current.onFrame(Math.floor(position + 0.001));
+      handle = requestAnimationFrame(tick);
+    };
+    handle = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(handle);
+  }, [playing]);
+
+  const drawn = active.filter((c) => keyOf(c) && sources[keyOf(c)!]);
+  const broken = active.flatMap((c) => c.effects.filter((e) => programs.has(e.type) && !programs.get(e.type)));
+  const hidden = active.filter((c) => kind(c) === 'video').length - MAX_DECODERS;
 
   return (
     <View style={s.area} onLayout={onLayout}>
+      {videos.map((c) => (
+        <VideoSource
+          key={slots.current.get(c.id)}
+          id={slots.current.get(c.id)!}
+          uri={mediaUri(project.assets[c.assetId]!.file)}
+          {...{ clip: c, frame, fps, playing, report }}
+        />
+      ))}
+      {stills.map((id) => (
+        <StillSource key={id} id={`still:${id}`} uri={mediaUri(project.assets[id]!.file)} report={report} />
+      ))}
       <View style={[s.canvas, size]}>
-        <Guard resetKey={`${clip?.id} ${clip?.effects.map((e) => `${e.id}${e.enabled}`).join()}`}>
-          {clip && asset?.kind === 'video' && (
-            <VideoLayer key={asset.id} {...{ project, clip, frame, playing, onFrame, onEnd }} canvas={size} />
-          )}
-          {clip && asset?.kind === 'image' && (
-            <StillLayer key={asset.id} {...{ project, clip, frame, playing, onFrame, onEnd }} canvas={size} />
-          )}
+        <Guard resetKey={active.map((c) => `${c.id}${c.effects.map((e) => `${e.id}${e.enabled}`).join()}`).join(' ')}>
+          <Canvas style={size}>
+            {drawn.map((c) => {
+              const source = sources[keyOf(c)!]!;
+              return (
+                <Scene
+                  key={c.id}
+                  image={source.image}
+                  raw={source.raw}
+                  turn={source.turn}
+                  canvas={size}
+                  frame={describeFrame(c, offsetIn(c, frame), fps)}
+                />
+              );
+            })}
+          </Canvas>
         </Guard>
-        {!clip && <Text style={s.hint}>Add a video or image to begin</Text>}
+        {!project.clips.length && <Text style={s.hint}>Add a video or image to begin</Text>}
+        {hidden > 0 && <Text style={s.hint}>The preview shows {MAX_DECODERS} videos at once. Export tries to include them all.</Text>}
         {broken.length > 0 && <Text style={s.hint}>Effect not supported on this device: {broken.map((e) => e.type).join(', ')}</Text>}
       </View>
     </View>

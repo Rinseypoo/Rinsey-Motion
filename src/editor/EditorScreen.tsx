@@ -125,7 +125,6 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   };
 
   const placed = T.placedClips(project);
-  const under = T.clipAt(project, frame);
 
   const seek = (next: number) => {
     setPlaying(false);
@@ -154,15 +153,6 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     const clip = placed.find((c) => c.id === id);
     if (clip && (frame < clip.startFrame || frame >= clip.startFrame + clip.durationFrames)) seek(clip.startFrame);
   };
-
-  // While a panel is open, scrubbing into another clip edits that clip.
-  useEffect(() => {
-    if (panel && under && under.id !== selectedId) {
-      setSelected(under.id);
-      setOpenEffect(null);
-      setFocus(null);
-    }
-  }, [panel, under?.id]);
 
   const openTool = (tool: Tool) => {
     setPlaying(false);
@@ -207,8 +197,11 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const animated = !!panelProps && targets.some((t) => animatedOf(panelProps.clip, t).keys.length > 0);
   const onKey = !!panelProps && targets.some((t) => !!keyAt(animatedOf(panelProps.clip, t), panelProps.at));
 
+  // A keyframe goes where the playhead is, so it has to be on the clip.
+  const onClip = !!selected && frame >= selected.startFrame && frame <= selected.startFrame + selected.durationFrames;
   const toggleKeys = () => {
     if (!panelProps) return;
+    if (!onClip) return Alert.alert('Playhead is off this layer', 'Drag the timeline so the white line is over the clip.');
     const { clip, at } = panelProps;
     if (!targets.length) return Alert.alert('Choose a setting first', 'Open an effect and tap the setting you want to animate.');
     // All of the targets change together, even if only some have a keyframe here.
@@ -226,12 +219,13 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const insideSelected = !!selected && frame > selected.startFrame && frame < selected.startFrame + selected.durationFrames;
   const selectedIndex = selected ? placed.indexOf(selected) : -1;
 
-  const addFromDevice = async () => {
+  // Overlays start at the playhead, shrunk so what is underneath still shows.
+  const addFromDevice = async (overlay = false) => {
     setPlaying(false);
     setBusy(true);
     try {
       const { assets, failures } = await importMedia();
-      apply((p) => T.addAssets(p, assets));
+      apply((p) => (overlay ? T.addAssets(p, assets, frame, 50) : T.addAssets(p, assets)));
       if (failures.length) Alert.alert('Some files were not imported', failures.join('\n'));
     } catch (e) {
       Alert.alert('Import failed', String(e));
@@ -274,10 +268,13 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       return (
         <View style={s.empty}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Import', addFromDevice)}
+            {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Add clip', () => addFromDevice())}
+            {!busy && placed.length > 0 && arrange('layers', 'Overlay', () => addFromDevice(true))}
             {arrange('library', 'Library', openLibrary)}
           </View>
-          {placed.length > 0 && <Text style={{ color: color.dim }}>Tap a clip on the timeline for its tools.</Text>}
+          {placed.length > 0 && (
+            <Text style={{ color: color.dim, textAlign: 'center' }}>Tap a layer for its tools. Hold and drag to move it.</Text>
+          )}
         </View>
       );
     }
@@ -289,10 +286,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           hasSound={project.assets[selected.assetId]!.kind === 'video'}
           muted={!!selected.muted}
           onClose={() => setSelected(null)}
-          onTrimStart={() => {
-            apply((p) => T.trimStart(p, id, frame - selected.startFrame));
-            setFrame(selected.startFrame);
-          }}
+          onTrimStart={() => apply((p) => T.trimStart(p, id, frame - selected.startFrame))}
           onSplit={() => apply((p) => T.splitClip(p, id, frame))}
           onTrimEnd={() => apply((p) => T.trimEnd(p, id, frame - (selected.startFrame + selected.durationFrames)))}
           onMute={() => apply((p) => toggleMute(p, id))}
@@ -332,10 +326,11 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
             <PresetsPanel key={id} {...panelProps} />
           ) : (
             <View style={s.empty}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                 {arrange('copy', 'Duplicate', () => apply((p) => T.duplicateClip(p, id)))}
-                {arrange('left', 'Move left', () => apply((p) => T.moveClip(p, id, selectedIndex - 1)), selectedIndex <= 0)}
-                {arrange('right', 'Move right', () => apply((p) => T.moveClip(p, id, selectedIndex + 1)), selectedIndex >= placed.length - 1)}
+                {arrange('layers', 'Forward', () => apply((p) => T.moveClip(p, id, selectedIndex + 1)), selectedIndex >= placed.length - 1)}
+                {arrange('arrange', 'Backward', () => apply((p) => T.moveClip(p, id, selectedIndex - 1)), selectedIndex <= 0)}
+                {arrange('right', 'To playhead', () => apply((p) => T.setStart(p, id, frame)))}
                 {arrange(
                   'trash',
                   'Delete',
@@ -347,7 +342,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
                   false,
                   color.danger,
                 )}
-                {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Import', addFromDevice)}
+                {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Add clip', () => addFromDevice())}
+                {!busy && arrange('layers', 'Overlay', () => addFromDevice(true))}
                 {arrange('library', 'Library', openLibrary)}
               </View>
             </View>
@@ -410,6 +406,11 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         onScrub={setFrame}
         onScrubStart={() => setPlaying(false)}
         onTrim={(id, edge, delta) => apply((p) => (edge === 'start' ? T.trimStart : T.trimEnd)(p, id, delta))}
+        onArrange={(id, start, layer) => {
+          if (panel) closePanel();
+          setSelected(id);
+          apply((p) => T.moveClip(T.setStart(p, id, start), id, layer));
+        }}
       />
 
       <View style={s.box}>{toolBox()}</View>
@@ -440,7 +441,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       <Sheet visible={!!libraryAssets} onClose={() => setLibraryAssets(null)}>
         <Text style={kit.sheetTitle}>Add from library</Text>
         <ScrollView contentContainerStyle={{ gap: 8 }}>
-          {libraryAssets?.length === 0 && <Text style={{ color: color.dim }}>The library is empty. Use Import first.</Text>}
+          {libraryAssets?.length === 0 && <Text style={{ color: color.dim }}>The library is empty. Use Add clip first.</Text>}
           {libraryAssets?.map((a) => (
             <AssetRow
               key={a.id}

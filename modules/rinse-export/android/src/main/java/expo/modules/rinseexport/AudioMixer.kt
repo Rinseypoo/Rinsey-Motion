@@ -8,8 +8,12 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.ShortBuffer
+import java.nio.channels.FileChannel
 
 private const val RATE = 44100
 private const val WAIT_US = 10_000L
@@ -110,35 +114,53 @@ private class AacWriter {
   }
 }
 
-/** Lays each clip's sound on one track, with silence wherever there is none. */
+/**
+ * Adds every clip's sound into one track, so layers that overlap are heard together.
+ * The track is built in a temporary file because a long one would not fit in memory.
+ */
 class AudioMixer(private val context: Context) {
   fun mix(parts: List<AudioPart>, totalSec: Double): EncodedAudio? {
-    val audible = parts.filter { hasAudio(it.uri) }.sortedBy { it.atSec }
+    val audible = parts.filter { hasAudio(it.uri) }
     if (audible.isEmpty()) return null
-    val writer = AacWriter()
+    val length = Math.round(totalSec * RATE)
+    val file = File.createTempFile("mix", ".pcm", context.cacheDir)
     try {
-      for (part in audible) {
-        silenceUntil(writer, Math.round(part.atSec * RATE))
-        decode(part, writer, Math.round((part.atSec + part.durationSec) * RATE))
+      RandomAccessFile(file, "rw").use { raw ->
+        raw.setLength(length * 4)
+        val track = raw.channel.map(FileChannel.MapMode.READ_WRITE, 0, length * 4).order(ByteOrder.nativeOrder()).asShortBuffer()
+        mixed = track
+        for (part in audible) {
+          position = Math.round(part.atSec * RATE)
+          decode(part, minOf(length, Math.round((part.atSec + part.durationSec) * RATE)))
+        }
+        val writer = AacWriter()
+        try {
+          for (i in 0 until length.toInt()) writer.put(track.get(i * 2), track.get(i * 2 + 1))
+          return writer.finish()
+        } finally {
+          writer.release()
+        }
       }
-      silenceUntil(writer, Math.round(totalSec * RATE))
-      return writer.finish()
     } finally {
-      writer.release()
+      mixed = null
+      file.delete()
     }
   }
 
-  /** Samples handed to the writer, including any it has not yet encoded. */
+  private var mixed: ShortBuffer? = null
+
+  /** Where the next decoded sample lands in the track. */
   private var position = 0L
 
-  private fun push(writer: AacWriter, left: Short, right: Short) {
-    writer.put(left, right)
+  private fun push(left: Short, right: Short) {
+    val track = mixed!!
+    val i = (position * 2).toInt()
+    track.put(i, loud(track.get(i) + left))
+    track.put(i + 1, loud(track.get(i + 1) + right))
     position++
   }
 
-  private fun silenceUntil(writer: AacWriter, end: Long) {
-    while (position < end) push(writer, 0, 0)
-  }
+  private fun loud(sum: Int): Short = sum.coerceIn(-32768, 32767).toShort()
 
   private fun open(uri: String): MediaExtractor = MediaExtractor().apply { setDataSource(context, Uri.parse(uri), null) }
 
@@ -156,8 +178,8 @@ class AudioMixer(private val context: Context) {
     }
   }
 
-  /** Decodes one stretch of a file, resampled to stereo 44.1 kHz, up to sample `end`. */
-  private fun decode(part: AudioPart, writer: AacWriter, end: Long) {
+  /** Decodes one stretch of a file, resampled to stereo 44.1 kHz, and adds it in up to sample `end`. */
+  private fun decode(part: AudioPart, end: Long) {
     val extractor = open(part.uri)
     var codec: MediaCodec? = null
     try {
@@ -233,7 +255,7 @@ class AudioMixer(private val context: Context) {
         while (position < end && want < seen + count - 1) {
           val at = want - seen
           if (at < -1) {
-            push(writer, 0, 0)
+            push(0, 0)
           } else {
             val i = Math.floor(at).toInt()
             val t = at - i
@@ -242,7 +264,7 @@ class AudioMixer(private val context: Context) {
               val b = sample(i + 1, channel)
               return (a + (b - a) * t).toInt().toShort()
             }
-            push(writer, blend(0, lastLeft), blend(1, lastRight))
+            push(blend(0, lastLeft), blend(1, lastRight))
           }
           want += step
         }
@@ -263,7 +285,5 @@ class AudioMixer(private val context: Context) {
       codec?.release()
       extractor.release()
     }
-    // A source can run a little short of its stated length.
-    silenceUntil(writer, end)
   }
 }

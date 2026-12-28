@@ -22,14 +22,16 @@ The test build is signed with the template's debug key. It is not for the Play S
 ## What works
 
 - Projects with autosave and recovery, video and image import
-- Timeline: split, trim, duplicate, move, delete, undo, redo
+- Layered timeline: every clip has its own row; hold and drag to move it in time or to another layer
+- Overlays on top of other clips, in preview and export, with all layers' sound mixed
+- Split, trim, duplicate, delete, undo, redo
 - Move, scale, stretch, rotate, opacity and anchor with a trackpad and two-finger gestures
 - Keyframes on transforms and effect settings, with a curve editor
 - Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize, color, border and shadow
 - Effect browser with previews, search and recent effects; saved presets
 - Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
 
-Not built yet: layers, text, audio editing beyond mute, masks, blend modes, speed ramps and 3D.
+Not built yet: text, audio editing beyond mute, masks, blend modes, speed ramps and 3D.
 
 ## Phone checklist
 
@@ -37,6 +39,7 @@ Not built yet: layers, text, audio editing beyond mute, masks, blend modes, spee
 - [ ] Drag the trackpad, pinch and rotate with two fingers
 - [ ] Add a keyframe at two times and play
 - [ ] Add Oscillate, Tiles, a blur and Color
+- [ ] Add an overlay, hold and drag it in time and to another layer, then play
 - [ ] Force-close the app and reopen: edits are still there
 - [ ] Export, then play the video from the gallery and listen to it
 

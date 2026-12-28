@@ -5,6 +5,7 @@ import { color, radius } from './theme';
 
 const ICONS = {
   play: 'M7 4.5v15l12-7.5z',
+  layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5',
   transform: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
   effects: 'M12 3l2.2 6.3L21 12l-6.8 2.7L12 21l-2.2-6.3L3 12l6.8-2.7z',
   pause: 'M8 5v14M16 5v14',

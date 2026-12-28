@@ -2,7 +2,7 @@ import React from 'react';
 import { requireOptionalNativeModule } from 'expo';
 import { AlphaType, ColorType, Fill, Skia, drawAsImage } from '@shopify/react-native-skia';
 import type { SkImage } from '@shopify/react-native-skia';
-import { audioParts, exportFrameCount, exportSize, frameSource, videoBitrate } from '../core/exportPlan';
+import { audioParts, exportFrameCount, exportSize, frameLayers, videoBitrate } from '../core/exportPlan';
 import { Project } from '../core/model';
 import { describeFrame } from '../core/render';
 import { Scene } from '../editor/Preview';
@@ -63,59 +63,74 @@ export async function exportVideo(
         await native.cancel();
         return null;
       }
-      const { clip, offset, sourceSec } = frameSource(project, i, options.fps);
-      const asset = project.assets[clip.assetId]!;
-      const uri = mediaUri(asset.file);
-
-      let image: SkImage;
-      let turn = 0;
-      let borrowed = false;
-      if (asset.kind === 'video') {
-        let video = videos.get(asset.id);
-        if (!video) {
-          video = await Skia.Video(uri);
-          videos.set(asset.id, video);
+      const layers = frameLayers(project, i, options.fps);
+      const scenes: React.ReactElement[] = [];
+      const copies: SkImage[] = [];
+      for (const { clip, offset, sourceSec } of layers) {
+        const asset = project.assets[clip.assetId]!;
+        const uri = mediaUri(asset.file);
+        let image: SkImage;
+        let turn = 0;
+        if (asset.kind === 'video') {
+          // One decoder per clip: two layers of one file are usually at different times.
+          let video = videos.get(clip.id);
+          if (!video) {
+            video = await Skia.Video(uri);
+            videos.set(clip.id, video);
+          }
+          video.seek(sourceSec * 1000);
+          const texture = video.nextImage();
+          if (!texture) throw new Error(`Could not read a frame of ${asset.name}`);
+          // The decoder reuses its buffer, so take a copy.
+          const copy = texture.makeNonTextureImage();
+          texture.dispose();
+          if (!copy) throw new Error(`Could not read a frame of ${asset.name}`);
+          copies.push(copy);
+          image = copy;
+          turn = video.rotation();
+        } else {
+          let still = stills.get(asset.id);
+          if (!still) {
+            const loaded = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(uri));
+            if (!loaded) throw new Error(`Could not open ${asset.name}`);
+            still = loaded;
+            stills.set(asset.id, still);
+          }
+          image = still;
         }
-        video.seek(sourceSec * 1000);
-        const texture = video.nextImage();
-        if (!texture) throw new Error(`Could not read a frame of ${asset.name}`);
-        // The decoder reuses its buffer, so take a copy.
-        const copy = texture.makeNonTextureImage();
-        texture.dispose();
-        if (!copy) throw new Error(`Could not read a frame of ${asset.name}`);
-        image = copy;
-        turn = video.rotation();
-      } else {
-        let still = stills.get(asset.id);
-        if (!still) {
-          const loaded = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(uri));
-          if (!loaded) throw new Error(`Could not open ${asset.name}`);
-          still = loaded;
-          stills.set(asset.id, still);
-        }
-        image = still;
-        borrowed = true;
-      }
-
-      const drawn = await drawAsImage(
-        <>
-          <Fill color="black" />
+        scenes.push(
           <Scene
+            key={clip.id}
             image={image}
             raw={{ width: image.width(), height: image.height() }}
             turn={turn}
             canvas={size}
             frame={describeFrame(clip, offset, project.fps)}
-          />
+          />,
+        );
+      }
+
+      const drawn = await drawAsImage(
+        <>
+          <Fill color="black" />
+          {scenes}
         </>,
         size,
       );
       if (!drawn) throw new Error('This phone could not draw a frame at that size. Try a smaller one.');
       const pixels = drawn.readPixels(0, 0, { ...size, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Premul });
       drawn.dispose();
-      if (!borrowed) image.dispose();
+      copies.forEach((c) => c.dispose());
       if (!pixels) throw new Error('Could not read the drawn frame');
       await native.addFrame(pixels as Uint8Array);
+      // Decoders for clips that have finished are closed, so long projects do not pile them up.
+      const reached = (i * project.fps) / options.fps;
+      for (const clip of project.clips) {
+        const video = videos.get(clip.id);
+        if (!video || clip.start + clip.durationFrames > reached) continue;
+        (video as { dispose?: () => void }).dispose?.();
+        videos.delete(clip.id);
+      }
       onProgress(i + 1, total);
       if (i % 30 === 0) console.log(`export frame ${i + 1} of ${total}`);
     }

@@ -17,6 +17,8 @@ tap() {
 }
 
 adb install -r apk/app-release.apk || exit 1
+# A slow test phone can report its own home screen as hung and cover the app with the dialog.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 sleep 8
@@ -110,6 +112,36 @@ if open 'Smoke export' && tap 'Export'; then
     adb pull "/sdcard/Movies/Rinse Motion/$saved" shots/export.mp4
   else
     echo 'No exported video appeared'
+    failed=1
+  fi
+fi
+
+# Layers: the staircase, playback with two videos at once, then hold and drag one.
+home
+if open 'Smoke export'; then
+  shot 18-layers
+  if at=$(find_at 'Play'); then
+    adb shell input tap $at
+    sleep 1
+    shot 19-layers-playing
+    sleep 8
+  fi
+  if at=$(find_at 'Clip still.png'); then
+    read -r x y <<< "$at"
+    adb shell input tap $x $y
+    sleep 2
+    at=$(find_at 'Clip still.png')
+    read -r x y <<< "$at"
+    adb shell input draganddrop $x $y $((x - 150)) $y 1500
+    sleep 3
+    shot 20-layer-moved
+    at=$(find_at 'Clip still.png')
+    read -r moved _ <<< "$at"
+    if [ $((x - moved)) -lt 60 ]; then
+      echo "Holding and dragging did not move the layer ($x -> $moved)"
+      failed=1
+    fi
+  else
     failed=1
   fi
 fi

@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Asset, Project, createProject } from '../src/core/model';
-import { addAssets, trimEnd, trimStart } from '../src/core/timeline';
+import { addAssets, setStart, trimEnd, trimStart } from '../src/core/timeline';
 import { addEffect, setParam, toggleKeyframe } from '../src/core/edit';
 
 const root = 'tests/fixtures/device';
@@ -42,14 +42,19 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   return param(p, c, 'color', 'saturation', -100);
 });
 
-// Two clips with sound, keyframes and effects, to be exported.
+// Three overlapping layers with sound, keyframes and effects, to be exported.
 {
   const video = asset('a2', 'media/clip.mp4', 'video', 360, 640);
   const image = asset('a1', 'media/still.png', 'image', 540, 960);
   let p = addAssets(createProject('Smoke export', { width: 1080, height: 1920, fps: 30 }, 1000), [video, image]);
-  const [a, b] = [p.clips[0]!.id, p.clips[1]!.id];
-  p = trimEnd(trimStart(p, a, 15), a, -30);
-  p = trimEnd(p, b, -60);
+  // A small copy of the video in the top corner, over the first one.
+  p = addAssets(p, [video], 10, 40);
+  const [a, b, c] = [p.clips[0]!.id, p.clips[1]!.id, p.clips[2]!.id];
+  p = setStart(trimEnd(trimStart(p, a, 15), a, -30), a, 0);
+  p = setStart(trimEnd(p, b, -45), b, 30);
+  p = trimEnd(p, c, -60);
+  p = setParam(p, c, { prop: 'x' }, 0, -25);
+  p = setParam(p, c, { prop: 'y' }, 0, -30);
   p = toggleKeyframe(p, a, [{ prop: 'x' }], 15);
   p = setParam(p, a, { prop: 'x' }, 59, 25);
   p = addEffect(p, a, 'rgbsplit');

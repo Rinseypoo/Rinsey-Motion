@@ -19,9 +19,10 @@ test('import places clips back to back', () => {
   const p = fresh();
   assert.deepEqual(T.placedClips(p).map((c) => [c.startFrame, c.durationFrames]), [[0, 300], [300, 90]]);
   assert.equal(T.totalFrames(p), 390);
-  assert.equal(T.clipAt(p, 299)!.assetId, 'a1');
-  assert.equal(T.clipAt(p, 300)!.assetId, 'a2');
-  assert.equal(T.clipAt(p, 390)!.assetId, 'a2');
+  const shown = (frame: number) => T.clipsAt(p, frame).map((c) => c.assetId);
+  assert.deepEqual(shown(299), ['a1']);
+  assert.deepEqual(shown(300), ['a2']);
+  assert.deepEqual(shown(390), ['a2']);
 });
 
 test('split keeps source continuity and ignores edges', () => {
@@ -53,6 +54,51 @@ test('duplicate, move, delete', () => {
   assert.equal(T.moveClip(p, id, 0).clips[0]!.id, id);
   assert.equal(T.moveClip(p, id, 9), p);
   assert.equal(T.deleteClip(p, id).clips.length, 1);
+});
+
+test('layers overlap, and the bottom one is listed first', () => {
+  const p = fresh();
+  const [a, b] = [p.clips[0]!.id, p.clips[1]!.id];
+  const over = T.setStart(p, b, 100);
+  assert.deepEqual(T.clipsAt(over, 120).map((c) => c.id), [a, b]);
+  assert.equal(T.totalFrames(over), 300);
+  assert.deepEqual(T.clipsAt(T.moveClip(over, b, 0), 120).map((c) => c.id), [b, a]);
+  assert.equal(T.setStart(p, b, -50).clips[1]!.start, 0);
+  // A gap between layers shows nothing.
+  assert.deepEqual(T.clipsAt(T.setStart(p, b, 400), 350), []);
+});
+
+test('split, duplicate and overlay step up a layer like a staircase', () => {
+  const p = fresh();
+  const id = p.clips[0]!.id;
+  assert.deepEqual(T.splitClip(p, id, 100).clips.map((c) => c.start), [0, 100, 300]);
+  assert.deepEqual(T.duplicateClip(p, id).clips.map((c) => c.start), [0, 300, 300]);
+  const overlay = T.addAssets(p, [image, image], 45, 50).clips.slice(2);
+  assert.deepEqual(overlay.map((c) => [c.start, c.transform.scaleX.value]), [[45, 50], [135, 50]]);
+});
+
+test('trimming the start keeps the end where it was', () => {
+  const p = fresh();
+  const [v, i] = p.clips;
+  assert.equal(T.trimStart(p, v!.id, 30).clips[0]!.start, 30);
+  // It cannot be pulled back past the start of the timeline.
+  assert.equal(T.trimStart(p, i!.id, -999).clips[1]!.start, 0);
+  assert.equal(T.trimStart(p, i!.id, -999).clips[1]!.durationFrames, 390);
+});
+
+test('a dragged layer snaps to edges and the playhead', () => {
+  const p = fresh();
+  const b = p.clips[1]!.id;
+  assert.equal(T.snapStart(p, b, 296, 8, 50), 300);
+  assert.equal(T.snapStart(p, b, 53, 8, 50), 50);
+  assert.equal(T.snapStart(p, b, 213, 8, 50), 210); // its end meets the end of the first clip
+  assert.equal(T.snapStart(p, b, 130, 8, 50), 130);
+});
+
+test('projects from before layers open with clips back to back', () => {
+  const p = fresh();
+  const old = { ...p, schemaVersion: 3, clips: p.clips.map(({ start: _start, ...c }) => c) };
+  assert.deepEqual(parseProject(JSON.stringify(old)).clips.map((c) => c.start), [0, 300]);
 });
 
 test('undo and redo keep the current view', () => {

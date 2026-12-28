@@ -1,5 +1,5 @@
 import { Project } from './model';
-import { PlacedClip, clipAt, placedClips, totalFrames } from './timeline';
+import { PlacedClip, placedClips, totalFrames } from './timeline';
 
 export const EXPORT_SIZES = [
   { label: '720p', short: 720 },
@@ -27,7 +27,7 @@ export const videoBitrate = (width: number, height: number, fps: number, bitsPer
 export const exportFrameCount = (project: Project, fps: number): number =>
   Math.round((totalFrames(project) / project.fps) * fps);
 
-export interface FrameSource {
+export interface FrameLayer {
   clip: PlacedClip;
   /** Project frames since the clip began. Fractional when exporting faster than the project. */
   offset: number;
@@ -35,12 +35,15 @@ export interface FrameSource {
   sourceSec: number;
 }
 
-/** What output frame `index` shows. */
-export function frameSource(project: Project, index: number, fps: number): FrameSource {
-  const at = (index * project.fps) / fps;
-  const clip = clipAt(project, Math.min(Math.floor(at + 1e-6), totalFrames(project) - 1))!;
-  const offset = Math.max(0, Math.min(at - clip.startFrame, clip.durationFrames - 1e-3));
-  return { clip, offset, sourceSec: (clip.inFrame + offset) / project.fps };
+/** What output frame `index` shows, bottom layer first. Empty where there is a gap. */
+export function frameLayers(project: Project, index: number, fps: number): FrameLayer[] {
+  const at = Math.min((index * project.fps) / fps, totalFrames(project) - 1e-3);
+  return placedClips(project)
+    .filter((c) => at + 1e-6 >= c.startFrame && at + 1e-6 < c.startFrame + c.durationFrames)
+    .map((clip) => {
+      const offset = Math.max(0, Math.min(at - clip.startFrame, clip.durationFrames - 1e-3));
+      return { clip, offset, sourceSec: (clip.inFrame + offset) / project.fps };
+    });
 }
 
 export interface AudioPart {

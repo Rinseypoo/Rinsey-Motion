@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type AssetKind = 'video' | 'image';
 export type Fps = 24 | 30 | 60;
@@ -63,6 +63,8 @@ export interface Effect {
 export interface Clip {
   id: string;
   assetId: string;
+  /** Timeline frame it begins at. */
+  start: number;
   inFrame: number;
   durationFrames: number;
   transform: Transform;
@@ -86,7 +88,7 @@ export interface Project {
   width: number;
   height: number;
   fps: Fps;
-  /** Main track. Clips play back to back in array order. */
+  /** One clip per layer, bottom first. Later clips are drawn over earlier ones. */
   clips: Clip[];
   /** Copies of the asset records used, so a project does not depend on the library index. */
   assets: Record<string, Asset>;
@@ -147,6 +149,16 @@ export function parseProject(text: string): Project {
   }
   // Version 3 added per-clip mute, which is off unless stored.
   if (data.schemaVersion === 2) data.schemaVersion = 3;
+  // Version 4 added layers. Before it, clips played back to back.
+  if (data.schemaVersion === 3 && Array.isArray(data.clips)) {
+    let start = 0;
+    data.clips = data.clips.map((c) => {
+      const placed = { ...c, start };
+      start += c.durationFrames;
+      return placed;
+    });
+    data.schemaVersion = 4;
+  }
   const ok =
     data.schemaVersion === SCHEMA_VERSION &&
     typeof data.id === 'string' &&
@@ -164,6 +176,7 @@ export function parseProject(text: string): Project {
       (c) =>
         typeof c.id === 'string' &&
         !!data.assets[c.assetId] &&
+        isCount(c.start, 0) &&
         isCount(c.inFrame, 0) &&
         isCount(c.durationFrames, 1) &&
         typeof c.transform === 'object' &&

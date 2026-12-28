@@ -65,7 +65,7 @@ test('a version 1 project from the first build still opens', () => {
   const p = fresh();
   const old = { ...p, schemaVersion: 1, clips: p.clips.map(({ transform: _t, effects: _e, ...c }) => c) };
   const back = parseProject(JSON.stringify(old));
-  assert.equal(back.schemaVersion, 3);
+  assert.equal(back.schemaVersion, 4);
   assert.equal(back.clips[0]!.transform.scaleX.value, 100);
   assert.deepEqual(back.clips[0]!.effects, []);
 });
