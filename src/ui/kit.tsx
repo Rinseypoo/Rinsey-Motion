@@ -5,6 +5,15 @@ import { color, radius } from './theme';
 
 const ICONS = {
   play: 'M7 4.5v15l12-7.5z',
+  rotate: 'M19 12a7 7 0 11-2.5-5.4M17 2v5h-5',
+  scale: 'M4 13h7v7H4zM12 12l8-8M13 4h7v7',
+  stretch: 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4',
+  anchor: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 10a2 2 0 100 4 2 2 0 000-4z',
+  link: 'M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1',
+  check: 'M5 12l5 5 9-10',
+  null: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 9v6M9 12h6',
+  group: 'M4 4h11v11H4zM9 9h11v11H9z',
+  ungroup: 'M3 3h8v8H3zM13 13h8v8h-8z',
   layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5',
   transform: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
   effects: 'M12 3l2.2 6.3L21 12l-6.8 2.7L12 21l-2.2-6.3L3 12l6.8-2.7z',

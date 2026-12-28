@@ -4,7 +4,7 @@ import { AlphaType, ColorType, Fill, Skia, drawAsImage } from '@shopify/react-na
 import type { SkImage } from '@shopify/react-native-skia';
 import { audioParts, exportFrameCount, exportSize, frameLayers, videoBitrate } from '../core/exportPlan';
 import { Project } from '../core/model';
-import { describeFrame } from '../core/render';
+import { describeLayer } from '../core/render';
 import { Scene } from '../editor/Preview';
 import { mediaUri } from './services';
 
@@ -124,7 +124,7 @@ export async function exportVideo(
             raw={{ width: image.width(), height: image.height() }}
             turn={turn}
             canvas={size}
-            frame={describeFrame(clip, offset, project.fps)}
+            frame={describeLayer(project.clips, clip, offset, project.fps)}
           />,
         );
       }

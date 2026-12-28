@@ -1,3 +1,4 @@
+import { isControl, membersOf, nextName } from './layers';
 import { Asset, Clip, Project, defaultTransform, newId, still } from './model';
 
 /** Pure edit operations. Each returns a new project, or the same object if nothing changed. */
@@ -14,24 +15,38 @@ export function placedClips(p: Project): PlacedClip[] {
   return p.clips.map((c) => ({ ...c, startFrame: c.start }));
 }
 
+const endOf = (clips: Clip[]) => clips.reduce((end, c) => Math.max(end, c.start + c.durationFrames), 0);
+
+/** Where the video ends. Nulls and groups show nothing, so they do not make it longer. */
 export function totalFrames(p: Project): number {
-  return p.clips.reduce((end, c) => Math.max(end, c.start + c.durationFrames), 0);
+  return endOf(p.clips.filter((c) => !isControl(c)));
+}
+
+/** How far the timeline has anything on it, nulls and groups included. */
+export function extentFrames(p: Project): number {
+  return endOf(p.clips);
 }
 
 export function clampFrame(p: Project, frame: number): number {
   return Math.max(0, Math.min(Math.round(frame), totalFrames(p)));
 }
 
-/** Clips on screen at a frame, bottom first. The very end of the timeline shows the last frame. */
+/** Pictures on screen at a frame, bottom first. The very end of the timeline shows the last frame. */
 export function clipsAt(p: Project, frame: number): PlacedClip[] {
   const total = totalFrames(p);
   const at = frame >= total ? total - 1 : frame;
-  return placedClips(p).filter((c) => at >= c.startFrame && at < c.startFrame + c.durationFrames);
+  return placedClips(p).filter((c) => !isControl(c) && at >= c.startFrame && at < c.startFrame + c.durationFrames);
 }
 
 export function sourceFrames(p: Project, asset: Asset): number {
   const seconds = asset.kind === 'image' ? IMAGE_MAX_SECONDS : asset.durationSec;
   return Math.max(1, Math.floor(seconds * p.fps + 1e-6));
+}
+
+/** The most frames a layer can be given. */
+function longest(p: Project, c: Clip): number {
+  const asset = p.assets[c.assetId];
+  return asset ? sourceFrames(p, asset) : IMAGE_MAX_SECONDS * p.fps;
 }
 
 /**
@@ -66,7 +81,7 @@ function replaceAt(p: Project, index: number, ...next: Clip[]): Project {
 /** Splits at a timeline frame strictly inside the clip. The second part goes one layer up. */
 export function splitClip(p: Project, clipId: string, frame: number): Project {
   const i = indexOf(p, clipId);
-  if (i < 0) return p;
+  if (i < 0 || isControl(p.clips[i]!)) return p;
   const c = placedClips(p)[i]!;
   const offset = Math.round(frame) - c.startFrame;
   if (offset <= 0 || offset >= c.durationFrames) return p;
@@ -90,9 +105,10 @@ export function trimStart(p: Project, clipId: string, delta: number): Project {
   const i = indexOf(p, clipId);
   if (i < 0) return p;
   const c = p.clips[i]!;
-  const asset = p.assets[c.assetId]!;
-  // A still can be stretched at either end; its position only anchors keyframes.
-  const inSource = asset.kind === 'image' ? c.durationFrames - sourceFrames(p, asset) : -c.inFrame;
+  // A group spans what was put in it, so it has no length of its own to change.
+  if (c.kind === 'group') return p;
+  // A still or a null can be stretched at either end; its position only anchors keyframes.
+  const inSource = p.assets[c.assetId]?.kind === 'video' ? -c.inFrame : c.durationFrames - longest(p, c);
   // The end stays put, so the start cannot go back past the beginning of the timeline.
   const min = Math.max(inSource, -c.start);
   const d = Math.max(min, Math.min(Math.round(delta), c.durationFrames - 1));
@@ -110,21 +126,62 @@ export function trimEnd(p: Project, clipId: string, delta: number): Project {
   const i = indexOf(p, clipId);
   if (i < 0) return p;
   const c = p.clips[i]!;
-  const max = sourceFrames(p, p.assets[c.assetId]!) - c.inFrame;
+  if (c.kind === 'group') return p;
+  const max = longest(p, c) - c.inFrame;
   const next = Math.max(1, Math.min(c.durationFrames + Math.round(delta), max));
   return next === c.durationFrames ? p : replaceAt(p, i, { ...c, durationFrames: next });
 }
 
+/** The copy follows the original in time. A group is copied with everything in it. */
 export function duplicateClip(p: Project, clipId: string): Project {
   const i = indexOf(p, clipId);
   if (i < 0) return p;
-  const c = p.clips[i]!;
-  return replaceAt(p, i, c, { ...c, id: newId('clip'), start: c.start + c.durationFrames });
+  const original = p.clips[i]!;
+  const all = [original, ...membersOf(p.clips, clipId)];
+  const ids = new Map(all.map((c) => [c.id, newId('clip')]));
+  const taken = [...p.clips];
+  const copies = p.clips
+    .filter((c) => ids.has(c.id))
+    .map((c) => {
+      const copy: Clip = { ...c, id: ids.get(c.id)!, start: c.start + original.durationFrames };
+      // Links inside the copy point at the copies; links to anything outside stay as they were.
+      if (c.parentId && ids.has(c.parentId)) copy.parentId = ids.get(c.parentId);
+      if (c.groupId && ids.has(c.groupId)) copy.groupId = ids.get(c.groupId);
+      if (c.kind) copy.name = nextName(taken, c.kind);
+      taken.push(copy);
+      return copy;
+    });
+  const top = Math.max(...all.map((c) => p.clips.indexOf(c)));
+  return { ...p, clips: [...p.clips.slice(0, top + 1), ...copies, ...p.clips.slice(top + 1)] };
 }
 
+/**
+ * Deleting a group deletes what is in it. Layers that followed a deleted null are handed to
+ * whatever the null followed.
+ */
 export function deleteClip(p: Project, clipId: string): Project {
-  const i = indexOf(p, clipId);
-  return i < 0 ? p : replaceAt(p, i);
+  const target = p.clips[indexOf(p, clipId)];
+  if (!target) return p;
+  const gone = new Set([clipId, ...(target.kind === 'group' ? membersOf(p.clips, clipId).map((c) => c.id) : [])]);
+  // A group with nothing left in it goes too.
+  for (let id = target.groupId; id; ) {
+    const group = p.clips.find((c) => c.id === id);
+    if (!group || p.clips.some((c) => c.groupId === id && !gone.has(c.id))) break;
+    gone.add(id);
+    id = group.groupId;
+  }
+  const survivor = (id: string | undefined, key: 'parentId' | 'groupId') => {
+    while (id && gone.has(id)) id = p.clips.find((c) => c.id === id)?.[key];
+    return id;
+  };
+  const clips = p.clips
+    .filter((c) => !gone.has(c.id))
+    .map((c) => {
+      const parentId = survivor(c.parentId, 'parentId');
+      const groupId = survivor(c.groupId, 'groupId');
+      return parentId === c.parentId && groupId === c.groupId ? c : { ...c, parentId, groupId };
+    });
+  return { ...p, clips };
 }
 
 /** Changes which layer a clip is on. 0 is the bottom. */
@@ -139,12 +196,16 @@ export function moveClip(p: Project, clipId: string, toIndex: number): Project {
   return { ...p, clips };
 }
 
-/** Slides a clip along the timeline. */
+/** Slides a clip along the timeline. A group takes what is in it along. */
 export function setStart(p: Project, clipId: string, start: number): Project {
   const i = indexOf(p, clipId);
   if (i < 0) return p;
-  const next = Math.max(0, Math.round(start));
-  return next === p.clips[i]!.start ? p : replaceAt(p, i, { ...p.clips[i]!, start: next });
+  const c = p.clips[i]!;
+  const moving = new Set([clipId, ...(c.kind === 'group' ? membersOf(p.clips, clipId).map((m) => m.id) : [])]);
+  const earliest = Math.min(...p.clips.filter((o) => moving.has(o.id)).map((o) => o.start));
+  const by = Math.max(-earliest, Math.round(start) - c.start);
+  if (by === 0) return p;
+  return { ...p, clips: p.clips.map((o) => (moving.has(o.id) ? { ...o, start: o.start + by } : o)) };
 }
 
 /**
@@ -154,7 +215,8 @@ export function setStart(p: Project, clipId: string, start: number): Project {
 export function snapStart(p: Project, clipId: string, start: number, within: number, playhead: number): number {
   const clip = p.clips.find((c) => c.id === clipId);
   if (!clip) return start;
-  const marks = [0, playhead, ...p.clips.filter((c) => c !== clip).flatMap((c) => [c.start, c.start + c.durationFrames])];
+  const own = new Set([clipId, ...membersOf(p.clips, clipId).map((c) => c.id)]);
+  const marks = [0, playhead, ...p.clips.filter((c) => !own.has(c.id)).flatMap((c) => [c.start, c.start + c.durationFrames])];
   let best = start;
   let distance = within;
   for (const mark of marks) {

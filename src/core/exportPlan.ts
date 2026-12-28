@@ -1,3 +1,4 @@
+import { isControl } from './layers';
 import { Project } from './model';
 import { PlacedClip, placedClips, totalFrames } from './timeline';
 
@@ -39,6 +40,7 @@ export interface FrameLayer {
 export function frameLayers(project: Project, index: number, fps: number): FrameLayer[] {
   const at = Math.min((index * project.fps) / fps, totalFrames(project) - 1e-3);
   return placedClips(project)
+    .filter((c) => !isControl(c))
     .filter((c) => at + 1e-6 >= c.startFrame && at + 1e-6 < c.startFrame + c.durationFrames)
     .map((clip) => {
       const offset = Math.max(0, Math.min(at - clip.startFrame, clip.durationFrames - 1e-3));
@@ -58,8 +60,8 @@ export interface AudioPart {
 /** The sound of every video clip that is not muted. Everything else is silence. */
 export function audioParts(project: Project): AudioPart[] {
   return placedClips(project).flatMap((c) => {
-    const asset = project.assets[c.assetId]!;
-    if (asset.kind !== 'video' || c.muted) return [];
+    const asset = project.assets[c.assetId];
+    if (asset?.kind !== 'video' || c.muted) return [];
     const sec = (frames: number) => frames / project.fps;
     return [{ file: asset.file, atSec: sec(c.startFrame), fromSec: sec(c.inFrame), durationSec: sec(c.durationFrames) }];
   });

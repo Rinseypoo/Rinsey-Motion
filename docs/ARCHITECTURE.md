@@ -26,6 +26,14 @@ Rules that later stages must keep:
 | 5 | Presets, audio, text, masks | Presets and mute only |
 | 6 | Export, optimization, Android and iOS testing | Android export built; iOS never run |
 
+## Nulls and groups
+
+A null or group is a clip with a `kind` and no asset. `parentId` is the null a layer follows and
+`groupId` the group it is in. `carriers` in `src/core/layers.ts` lists everything that moves a
+layer, outermost first, and the preview and export apply those transforms around the layer's own.
+They draw nothing and do not lengthen the video. A group is not rendered as one picture, so
+effects cannot yet be put on a whole group, and its members keep their own rows.
+
 ## Layers in the editor
 
 `Project.clips` is the layer stack, bottom first, and each clip has its own `start` frame.

@@ -3,11 +3,16 @@ import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { valueAt } from '../core/anim';
 import { setParam } from '../core/edit';
 import { Clip, Project, TransformProp } from '../core/model';
+import { Icon, IconName } from '../ui/kit';
 import { color, radius } from '../ui/theme';
+import { Dial } from './Dial';
 import { PanelProps } from './panel';
+import { Ruler } from './Ruler';
 
-const MODES = ['Move', 'Scale', 'Stretch', 'Rotate', 'Opacity', 'Anchor'] as const;
+const MODES = ['Move', 'Rotate', 'Scale', 'Stretch', 'Opacity', 'Anchor'] as const;
 export type Mode = (typeof MODES)[number];
+
+const MODE_ICONS: Record<Mode, IconName> = { Move: 'transform', Rotate: 'rotate', Scale: 'scale', Stretch: 'stretch', Opacity: 'opacity', Anchor: 'anchor' };
 
 export const MODE_PROPS: Record<Mode, TransformProp[]> = {
   Move: ['x', 'y'],
@@ -44,14 +49,14 @@ interface Gesture {
 }
 
 /**
- * Trackpad for placing the clip. One finger drags the current mode;
- * two fingers pinch to scale and twist to rotate in any mode.
+ * Placing a layer. Move has a trackpad (two fingers also pinch to scale and twist to
+ * rotate), Rotate has a dial, and the rest have rulers.
  */
 export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: Mode) => void }) {
   const { clip, at, mode, onMode: setMode } = props;
   const [padWidth, setPadWidth] = useState(300);
-  const live = useRef({ props, mode, padWidth });
-  live.current = { props, mode, padWidth };
+  const live = useRef({ props, padWidth });
+  live.current = { props, padWidth };
   const gesture = useRef<Gesture | null>(null);
 
   const [responder] = useState(() => {
@@ -76,7 +81,7 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
       onPanResponderMove: (e, g) => {
         const start = gesture.current;
         if (!start) return;
-        const { props: now, mode: m, padWidth: w } = live.current;
+        const { props: now, padWidth: w } = live.current;
         const touches = e.nativeEvent.touches;
         const count = touches.length >= 2 ? 2 : 1;
         // Restart from the current values when a finger is added or lifted.
@@ -97,15 +102,7 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
         } else {
           const dx = ((g.dx - start.dx) / w) * 100;
           const dy = ((g.dy - start.dy) / w) * 100;
-          if (m === 'Move') changes.push(['x', from('x') + dx], ['y', from('y') + dy * 0.5625]);
-          if (m === 'Anchor') changes.push(['anchorX', from('anchorX') + dx], ['anchorY', from('anchorY') + dy * 0.5625]);
-          if (m === 'Scale') {
-            const k = Math.exp((dx - dy) / 60);
-            changes.push(['scaleX', from('scaleX') * k], ['scaleY', from('scaleY') * k]);
-          }
-          if (m === 'Stretch') changes.push(['scaleX', from('scaleX') + dx], ['scaleY', from('scaleY') - dy]);
-          if (m === 'Rotate') changes.push(['rotation', from('rotation') + dx * 1.8]);
-          if (m === 'Opacity') changes.push(['opacity', from('opacity') + dx]);
+          changes.push(['x', from('x') + dx], ['y', from('y') + dy * 0.5625]);
         }
         for (const [prop, v] of changes) start.set[prop] = clamp(prop, v);
         const all = Object.entries(start.set) as [TransformProp, number][];
@@ -116,51 +113,118 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
     });
   });
 
-  const targets = MODE_PROPS[mode];
-  const readout = targets.map((t) => `${t} ${valueAt(clip.transform[t], at).toFixed(1)}`).join('   ');
+  const value = (prop: TransformProp) => valueAt(clip.transform[prop], at);
+  const set = (changes: [TransformProp, number][]) => (p: Project) =>
+    changes.reduce((acc, [prop, v]) => setParam(acc, clip.id, { prop }, at, clamp(prop, v)), p);
+
+  const ruler = (prop: TransformProp, name: string, unit = '%') => (
+    <Ruler
+      key={prop}
+      name={name}
+      label={name}
+      unit={unit}
+      value={value(prop)}
+      min={LIMITS[prop][0]}
+      max={LIMITS[prop][1]}
+      onChange={(v) => props.onLive(set([[prop, v]]))}
+      onDone={props.onDone}
+    />
+  );
 
   const nudge = (label: string, prop: TransformProp, by: number) => (
-    <Pressable
-      style={s.nudge}
-      accessibilityRole="button"
-      accessibilityLabel={`Nudge ${prop} ${by}`}
-      onPress={() => props.onApply((p) => setParam(p, clip.id, { prop }, at, clamp(prop, valueAt(clip.transform[prop], at) + by)))}>
+    <Pressable style={s.nudge} accessibilityRole="button" accessibilityLabel={`Nudge ${prop} ${by}`} onPress={() => props.onApply(set([[prop, value(prop) + by]]))}>
       <Text style={s.text}>{label}</Text>
     </Pressable>
   );
 
+  const body = () => {
+    switch (mode) {
+      case 'Rotate':
+        return <Dial value={value('rotation')} onChange={(v) => props.onLive(set([['rotation', v]]))} onDone={props.onDone} />;
+      case 'Scale':
+        // Width leads and height keeps its proportion, so a stretched layer stays stretched.
+        return (
+          <View style={s.rulers}>
+            <Ruler
+              name="Size"
+              label="Size"
+              unit="%"
+              value={value('scaleX')}
+              min={LIMITS.scaleX[0]}
+              max={LIMITS.scaleX[1]}
+              onChange={(v) =>
+                props.onLive(
+                  set([
+                    ['scaleX', v],
+                    ['scaleY', (value('scaleY') * v) / value('scaleX')],
+                  ]),
+                )
+              }
+              onDone={props.onDone}
+            />
+          </View>
+        );
+      case 'Stretch':
+        return (
+          <View style={s.rulers}>
+            {ruler('scaleX', 'Width')}
+            {ruler('scaleY', 'Height')}
+          </View>
+        );
+      case 'Opacity':
+        return <View style={s.rulers}>{ruler('opacity', 'Opacity')}</View>;
+      case 'Anchor':
+        return (
+          <View style={s.rulers}>
+            {ruler('anchorX', 'Anchor X')}
+            {ruler('anchorY', 'Anchor Y')}
+          </View>
+        );
+      default:
+        return (
+          <>
+            <Text style={s.dim}>
+              X {value('x').toFixed(1)}   Y {value('y').toFixed(1)}
+            </Text>
+            <View {...responder.panHandlers} style={s.pad} onLayout={(e) => setPadWidth(e.nativeEvent.layout.width)} accessibilityLabel="Trackpad">
+              <View pointerEvents="none" style={s.crossH} />
+              <View pointerEvents="none" style={s.crossV} />
+              <Text pointerEvents="none" style={s.padHint}>
+                Drag to move · pinch to scale and rotate
+              </Text>
+            </View>
+            <View style={s.row}>
+              {nudge('◀', 'x', -1)}
+              {nudge('▶', 'x', 1)}
+              {nudge('▲', 'y', -1)}
+              {nudge('▼', 'y', 1)}
+            </View>
+          </>
+        );
+    }
+  };
+
   return (
     <View style={s.root}>
+      <View style={s.body}>{body()}</View>
       <View style={s.modes}>
         {MODES.map((m) => (
-          <Pressable key={m} style={[s.mode, m === mode && s.modeOn]} onPress={() => setMode(m)} accessibilityRole="button">
-            <Text style={s.small}>{m}</Text>
+          <Pressable key={m} style={[s.mode, m === mode && s.modeOn]} onPress={() => setMode(m)} accessibilityRole="button" accessibilityLabel={m}>
+            <Icon name={MODE_ICONS[m]} tint={m === mode ? '#5CF2A0' : color.text} />
           </Pressable>
         ))}
-      </View>
-      <Text style={s.dim}>{readout}</Text>
-      <View {...responder.panHandlers} style={s.pad} onLayout={(e) => setPadWidth(e.nativeEvent.layout.width)} accessibilityLabel="Trackpad">
-        <View pointerEvents="none" style={s.crossH} />
-        <View pointerEvents="none" style={s.crossV} />
-        <Text pointerEvents="none" style={s.padHint}>
-          Drag to {mode.toLowerCase()} · pinch to scale and rotate
-        </Text>
-      </View>
-      <View style={s.row}>
-        {nudge('◀', targets[0]!, -1)}
-        {nudge('▶', targets[0]!, 1)}
-        {targets[1] && nudge('▲', targets[1], mode === 'Scale' || mode === 'Stretch' ? 1 : -1)}
-        {targets[1] && nudge('▼', targets[1], mode === 'Scale' || mode === 'Stretch' ? -1 : 1)}
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, padding: 8, gap: 6 },
-  modes: { flexDirection: 'row', gap: 4 },
-  mode: { flex: 1, paddingVertical: 7, alignItems: 'center', borderRadius: radius.s, backgroundColor: color.raised },
-  modeOn: { backgroundColor: color.accent },
+  root: { flex: 1, flexDirection: 'row' },
+  body: { flex: 1, padding: 8, gap: 6 },
+  rulers: { flex: 1, justifyContent: 'center', gap: 14 },
+  modes: { width: 48, borderLeftWidth: 1, borderLeftColor: color.bg, alignItems: 'center', justifyContent: 'space-evenly' },
+  mode: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s },
+  modeOn: { backgroundColor: '#161722' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pad: { flex: 1, minHeight: 90, borderRadius: radius.m, backgroundColor: color.raised, borderWidth: 1, borderColor: color.line, justifyContent: 'flex-end', alignItems: 'center' },
   crossH: { position: 'absolute', left: 0, right: 0, top: '50%', height: 1, backgroundColor: color.line },
@@ -168,6 +232,5 @@ const s = StyleSheet.create({
   padHint: { color: color.dim, fontSize: 11, marginBottom: 6 },
   nudge: { minWidth: 44, height: 32, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: color.raised },
   text: { color: color.text, fontSize: 14 },
-  small: { color: color.text, fontSize: 12, fontWeight: '600' },
   dim: { color: color.dim, fontSize: 12, fontVariant: ['tabular-nums'] },
 });

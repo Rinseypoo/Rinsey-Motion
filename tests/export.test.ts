@@ -72,5 +72,5 @@ test('lists survive a reload and a damaged file reads as empty', () => {
 
 test('version 2 projects open as the current version', () => {
   const p = two();
-  assert.equal(parseProject(JSON.stringify({ ...p, schemaVersion: 2 })).schemaVersion, 4);
+  assert.equal(parseProject(JSON.stringify({ ...p, schemaVersion: 2 })).schemaVersion, 5);
 });

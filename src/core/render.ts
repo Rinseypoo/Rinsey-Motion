@@ -1,5 +1,6 @@
 import { valueAt } from './anim';
 import { effectDef, uniformName } from './effects';
+import { carriers } from './layers';
 import { Clip, TRANSFORM_DEFAULTS, TransformProp } from './model';
 
 export type Placement = Record<TransformProp, number>;
@@ -18,6 +19,8 @@ export interface FrameDescription {
   blur: number;
   /** Seconds since the clip started. */
   time: number;
+  /** How the nulls and groups carrying this layer are placed, outermost first. */
+  parents?: Placement[];
 }
 
 const TAU = Math.PI * 2;
@@ -114,4 +117,18 @@ export function describeFrame(clip: Clip, offset: number, fps: number): FrameDes
     }
   }
   return { transform, passes, blur, time };
+}
+
+/**
+ * A layer as it appears with the nulls and groups that carry it. Outside its own length a
+ * null or group holds its first or last position, and their opacity fades what they carry.
+ */
+export function describeLayer(clips: Clip[], clip: Clip, offset: number, fps: number): FrameDescription {
+  const frame = describeFrame(clip, offset, fps);
+  const above = carriers(clips, clip);
+  if (!above.length) return frame;
+  const at = clip.start + offset;
+  const parents = above.map((c) => describeFrame(c, Math.max(0, Math.min(at - c.start, c.durationFrames - 1)), fps).transform);
+  const opacity = parents.reduce((o, parent) => (o * parent.opacity) / 100, frame.transform.opacity);
+  return { ...frame, transform: { ...frame.transform, opacity }, parents };
 }

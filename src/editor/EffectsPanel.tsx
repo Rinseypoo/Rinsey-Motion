@@ -9,7 +9,7 @@ import { color, radius } from '../ui/theme';
 import { TILE } from './ClipMenu';
 import { KeyButton } from './KeyButton';
 import { PanelProps } from './panel';
-import { Slider } from './Slider';
+import { Ruler } from './Ruler';
 
 export type ParamTarget = Extract<Target, { effectId: string }>;
 
@@ -46,7 +46,6 @@ export function EffectsPanel(props: Props) {
       <View key={def.key} style={[s.param, focused && s.focused]}>
         <Pressable style={s.row} onPress={() => !def.choices && props.onFocus(target)}>
           <Text style={[s.dim, { flex: 1 }]}>{def.label}</Text>
-          {!def.choices && <Text style={s.value}>{Number(value.toFixed(2))}</Text>}
           {!def.choices && (
             <KeyButton
               animated={animated.keys.length > 0}
@@ -62,7 +61,7 @@ export function EffectsPanel(props: Props) {
         {def.choices ? (
           <Chips<number> options={def.choices.map((label, i) => ({ value: i, label }))} value={Math.round(value)} onChange={(v) => props.onApply(set(v))} />
         ) : (
-          <Slider
+          <Ruler
             label={def.label}
             value={value}
             min={def.min}
@@ -125,5 +124,4 @@ const s = StyleSheet.create({
   focused: { borderColor: color.cyan },
   small: { minWidth: 32, height: 30, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: color.raised },
   dim: { color: color.dim, fontSize: 12 },
-  value: { color: color.text, fontSize: 12, fontVariant: ['tabular-nums'] },
 });

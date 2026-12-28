@@ -6,6 +6,10 @@ import { color, radius } from '../ui/theme';
 export type Tool = 'color' | 'frame' | 'opacity' | 'transform' | 'arrange' | 'presets' | 'effects';
 
 interface Props {
+  /** Set for a null or a group, which have no picture of their own. */
+  kind?: 'null' | 'group';
+  onLink: () => void;
+  onUngroup: () => void;
   /** The playhead is inside the clip, so it can be cut there. */
   canCut: boolean;
   hasSound: boolean;
@@ -50,22 +54,29 @@ export function ClipMenu(props: Props) {
       <View style={s.top}>
         {small('close', 'Close clip tools', props.onClose)}
         <View style={s.cuts}>
-          {small('cutStart', 'Trim start', props.onTrimStart, !props.canCut, true)}
-          {small('cutBoth', 'Split', props.onSplit, !props.canCut, true)}
-          {small('cutEnd', 'Trim end', props.onTrimEnd, !props.canCut, true)}
+          {small('cutStart', 'Trim start', props.onTrimStart, !props.canCut || props.kind === 'group', true)}
+          {small('cutBoth', 'Split', props.onSplit, !props.canCut || !!props.kind, true)}
+          {small('cutEnd', 'Trim end', props.onTrimEnd, !props.canCut || props.kind === 'group', true)}
         </View>
+        {small('link', 'Link to null', props.onLink)}
         {small(props.muted ? 'muted' : 'sound', props.muted ? 'Unmute' : 'Mute', props.onMute, !props.hasSound)}
       </View>
       <View style={s.row}>
-        {tile('color', 'color', 'Color & Fill')}
-        {tile('frame', 'frame', 'Border & Shadow')}
+        {!props.kind && tile('color', 'color', 'Color & Fill')}
+        {!props.kind && tile('frame', 'frame', 'Border & Shadow')}
         {tile('opacity', 'opacity', 'Opacity')}
+        {props.kind === 'group' && (
+          <Pressable style={({ pressed }) => [s.tile, pressed && s.pressed]} onPress={props.onUngroup} accessibilityRole="button" accessibilityLabel="Ungroup">
+            <Icon name="ungroup" size={28} />
+            <Text style={s.label}>Ungroup</Text>
+          </Pressable>
+        )}
       </View>
       <View style={s.row}>
         {tile('transform', 'transform', 'Move & Transform')}
         {tile('arrange', 'arrange', 'Arrange')}
-        {tile('presets', 'star', 'Presets')}
-        {tile('effects', 'effects', 'Effects')}
+        {!props.kind && tile('presets', 'star', 'Presets')}
+        {!props.kind && tile('effects', 'effects', 'Effects')}
       </View>
     </View>
   );

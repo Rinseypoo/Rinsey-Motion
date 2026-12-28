@@ -24,6 +24,9 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Projects with autosave and recovery, video and image import
 - Layered timeline: every clip has its own row; hold and drag to move it in time or to another layer
 - Overlays on top of other clips, in preview and export, with all layers' sound mixed
+- Nulls: link layers to a null to move, turn, scale and fade them together; nulls can follow nulls
+- Hold layers to check them, then group, link or delete them together
+- Ruler sliders, a rotation dial and a large graph editor
 - Split, trim, duplicate, delete, undo, redo
 - Move, scale, stretch, rotate, opacity and anchor with a trackpad and two-finger gestures
 - Keyframes on transforms and effect settings, with a curve editor
@@ -40,6 +43,8 @@ Not built yet: text, audio editing beyond mute, masks, blend modes, speed ramps 
 - [ ] Add a keyframe at two times and play
 - [ ] Add Oscillate, Tiles, a blur and Color
 - [ ] Add an overlay, hold and drag it in time and to another layer, then play
+- [ ] Hold two layers, group them, and rotate the group with the dial
+- [ ] Add a null, link a layer to it, move the null, then export
 - [ ] Force-close the app and reopen: edits are still there
 - [ ] Export, then play the video from the gallery and listen to it
 

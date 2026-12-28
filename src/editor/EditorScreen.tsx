@@ -5,12 +5,13 @@ import { keyAt } from '../core/anim';
 import { Target, addEffect, animatedOf, keyframeFrames, resetTransform, toggleKeyframe, toggleMute } from '../core/edit';
 import { effectDef } from '../core/effects';
 import { commit, redo, startHistory, undo } from '../core/history';
+import { addNull, canLink, groupClips, linkTo, ungroup } from '../core/layers';
 import { Asset, Project, cleanName } from '../core/model';
 import * as T from '../core/timeline';
 import { importMedia } from '../platform/importMedia';
 import { library, projects } from '../platform/services';
 import { AssetRow } from '../screens/LibraryScreens';
-import { Header, Icon, IconButton, IconName, RenameSheet, Sheet, s as kit } from '../ui/kit';
+import { Button, Header, Icon, IconButton, IconName, RenameSheet, Sheet, s as kit } from '../ui/kit';
 import { color, radius } from '../ui/theme';
 import { ClipMenu, Tool } from './ClipMenu';
 import { CurveEditor } from './CurveEditor';
@@ -21,7 +22,7 @@ import { PanelProps } from './panel';
 import { PresetsPanel } from './PresetsPanel';
 import { Preview } from './Preview';
 import { MODE_PROPS, Mode, TransformPanel } from './TransformPanel';
-import { Timeline, TIMELINE_HEIGHT } from './Timeline';
+import { COMPACT_HEIGHT, Timeline, TIMELINE_HEIGHT } from './Timeline';
 
 const MIN_ZOOM = 8;
 const MAX_ZOOM = 240;
@@ -53,6 +54,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const [libraryAssets, setLibraryAssets] = useState<Asset[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [rawChecked, setChecked] = useState<string[]>([]);
+  // The layers waiting for a null to be picked for them.
+  const [linking, setLinking] = useState<string[] | null>(null);
   const [status, setStatus] = useState<{ error: string | null; saved: boolean }>({ error: null, saved: true });
   const [saver] = useState(() => new Autosaver(projects, initial, (error, saved) => setStatus({ error, saved })));
 
@@ -84,6 +88,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     if (graph) setGraph(false);
     else if (panel) closePanel();
     else if (selectedId) setSelected(null);
+    else if (rawChecked.length) setChecked([]);
     else close();
   };
 
@@ -138,6 +143,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   };
 
   const selected = placed.find((c) => c.id === selectedId);
+  // Undo and delete can take away a layer that was checked.
+  const checked = rawChecked.filter((id) => placed.some((c) => c.id === id));
+  const length = T.totalFrames(project);
 
   function closePanel() {
     done();
@@ -149,11 +157,48 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const select = (id: string | null) => {
     if (panel) closePanel();
     setAdding(false);
+    setChecked([]);
     setSelected(id);
     setOpenEffect(null);
     setFocus(null);
     const clip = placed.find((c) => c.id === id);
     if (clip && (frame < clip.startFrame || frame >= clip.startFrame + clip.durationFrames)) seek(clip.startFrame);
+  };
+
+  // Holding a layer checks it. Checking is its own mode, so any tools are put away.
+  const toggleCheck = (id: string) => {
+    if (panel) closePanel();
+    setAdding(false);
+    setSelected(null);
+    setChecked(checked.includes(id) ? checked.filter((o) => o !== id) : [...checked, id]);
+  };
+
+  const makeGroup = () => {
+    const made = groupClips(historyRef.current.present, checked);
+    if (!made.id) return;
+    apply(() => made.project);
+    setChecked([]);
+    setSelected(made.id);
+  };
+
+  const newNull = () => {
+    const made = addNull(historyRef.current.present);
+    apply(() => made.project);
+    setSelected(made.id);
+  };
+
+  const follow = (nullId: string | null) => {
+    const ids = linking!;
+    apply((p) => linkTo(p, ids, nullId));
+    setLinking(null);
+    setChecked([]);
+  };
+  const followNew = () => {
+    const ids = linking!;
+    const made = addNull(historyRef.current.present);
+    apply(() => linkTo(made.project, ids, made.id));
+    setLinking(null);
+    setChecked([]);
   };
 
   const openTool = (tool: Tool) => {
@@ -198,6 +243,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     panel === 'transform' ? mode : focused ? (effectDef(focused.type)?.params.find((q) => q.key === focus!.key)?.label ?? focus!.key) : '';
   const animated = !!panelProps && targets.some((t) => animatedOf(panelProps.clip, t).keys.length > 0);
   const onKey = !!panelProps && targets.some((t) => !!keyAt(animatedOf(panelProps.clip, t), panelProps.at));
+
+  // The graph gets the room of all but one row of the timeline.
+  const graphOpen = graph && targets.length > 0;
 
   // A keyframe goes where the playhead is, so it has to be on the clip.
   const onClip = !!selected && frame >= selected.startFrame && frame <= selected.startFrame + selected.durationFrames;
@@ -256,6 +304,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           <>
             {item('media', 'Add clip', () => addFromDevice())}
             {item('layers', 'Overlay', () => addFromDevice(true))}
+            {item('null', 'Null', newNull)}
             {item('library', 'Library', openLibrary)}
           </>
         )}
@@ -296,6 +345,33 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     </Pressable>
   );
 
+  const checkedBar = () => {
+    const act = (icon: IconName, label: string, onPress: () => void, disabled = false, tint = color.text) => (
+      <Pressable style={[s.act, disabled && { opacity: 0.3 }]} disabled={disabled} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+        <Icon name={icon} tint={tint} />
+        <Text style={{ color: color.text, fontSize: 11 }}>{label}</Text>
+      </Pressable>
+    );
+    return (
+      <View style={s.bar}>
+        {act('close', 'Cancel', () => setChecked([]))}
+        <Text style={s.count}>{checked.length} checked</Text>
+        {act('group', 'Group', makeGroup, checked.length < 2)}
+        {act('link', 'Link to null', () => setLinking(checked))}
+        {act(
+          'trash',
+          'Delete',
+          () => {
+            apply((p) => checked.reduce(T.deleteClip, p));
+            setChecked([]);
+          },
+          false,
+          color.danger,
+        )}
+      </View>
+    );
+  };
+
   const toolBox = () => {
     if (!selected || !panelProps) {
       return (
@@ -311,8 +387,14 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     if (!panel) {
       return (
         <ClipMenu
+          kind={selected.kind}
+          onLink={() => setLinking([id])}
+          onUngroup={() => {
+            apply((p) => ungroup(p, id));
+            setSelected(null);
+          }}
           canCut={insideSelected}
-          hasSound={project.assets[selected.assetId]!.kind === 'video'}
+          hasSound={project.assets[selected.assetId]?.kind === 'video'}
           muted={!!selected.muted}
           onClose={() => setSelected(null)}
           onTrimStart={() => apply((p) => T.trimStart(p, id, frame - selected.startFrame))}
@@ -354,12 +436,13 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           ) : panel === 'presets' ? (
             <PresetsPanel key={id} {...panelProps} />
           ) : (
-            <View style={s.empty}>
+            <ScrollView contentContainerStyle={s.arrangeAll}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                 {arrange('copy', 'Duplicate', () => apply((p) => T.duplicateClip(p, id)))}
                 {arrange('layers', 'Forward', () => apply((p) => T.moveClip(p, id, selectedIndex + 1)), selectedIndex >= placed.length - 1)}
                 {arrange('arrange', 'Backward', () => apply((p) => T.moveClip(p, id, selectedIndex - 1)), selectedIndex <= 0)}
                 {arrange('right', 'To playhead', () => apply((p) => T.setStart(p, id, frame)))}
+                {arrange('link', 'Link to null', () => setLinking([id]))}
                 {arrange(
                   'trash',
                   'Delete',
@@ -375,7 +458,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
                 {!busy && arrange('layers', 'Overlay', () => addFromDevice(true))}
                 {arrange('library', 'Library', openLibrary)}
               </View>
-            </View>
+            </ScrollView>
           )}
         </View>
       </View>
@@ -395,8 +478,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
               </Text>
             </Pressable>
             <Pressable
-              style={[s.export, !placed.length && { opacity: 0.3 }]}
-              disabled={!placed.length}
+              style={[s.export, !length && { opacity: 0.3 }]}
+              disabled={!length}
               onPress={() => {
                 setPlaying(false);
                 saveNow();
@@ -411,13 +494,13 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       {!!status.error && <Text style={s.error}>{status.error}</Text>}
 
       {/* Unmounted during export, which frees the phone's video decoder for it. */}
-      {exporting ? <View style={{ flex: 1 }} /> : <Preview project={project} frame={frame} playing={playing} onFrame={setFrame} onEnd={() => setPlaying(false)} />}
+      {exporting ? <View style={{ flex: 1 }} /> : <Preview project={project} frame={frame} playing={playing} selectedId={selectedId} onFrame={setFrame} onEnd={() => setPlaying(false)} />}
 
       <View style={s.transport}>
         <IconButton icon="undo" label="Undo" disabled={!history.past.length} onPress={() => { setPlaying(false); setHistory(undo); }} />
         <IconButton icon="redo" label="Redo" disabled={!history.future.length} onPress={() => { setPlaying(false); setHistory(redo); }} />
         <IconButton icon="stepBack" label="Previous frame" onPress={() => seek(frame - 1)} />
-        <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} disabled={!placed.length} onPress={togglePlay} tint={color.cyan} />
+        <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} disabled={!length} onPress={togglePlay} tint={color.cyan} />
         <IconButton icon="stepForward" label="Next frame" onPress={() => seek(frame + 1)} />
         <IconButton icon="minus" label="Zoom out" disabled={zoom <= MIN_ZOOM} onPress={() => setZoom(Math.max(MIN_ZOOM, zoom / 1.5))} />
         <IconButton icon="plus" label="Zoom in" disabled={zoom >= MAX_ZOOM} onPress={() => setZoom(Math.min(MAX_ZOOM, zoom * 1.5))} />
@@ -433,17 +516,26 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           frame={frame}
           pxPerSecond={zoom}
           selectedId={selectedId}
+          checked={checked}
+          onCheck={toggleCheck}
+          compact={graphOpen}
           onSelect={select}
           onScrub={setFrame}
           onScrubStart={() => setPlaying(false)}
           onTrim={(id, edge, delta) => apply((p) => (edge === 'start' ? T.trimStart : T.trimEnd)(p, id, delta))}
           onArrange={(id, start, layer) => {
             if (panel) closePanel();
-            setSelected(id);
+            if (!checked.length) setSelected(id);
             apply((p) => T.moveClip(T.setStart(p, id, start), id, layer));
           }}
         />
-        {selected || !placed.length ? <View style={s.box}>{toolBox()}</View> : addButton()}
+        {checked.length ? (
+          checkedBar()
+        ) : selected || !placed.length ? (
+          <View style={[s.box, graphOpen && { height: TIMELINE_HEIGHT + BOX_HEIGHT - COMPACT_HEIGHT }]}>{toolBox()}</View>
+        ) : (
+          addButton()
+        )}
       </View>
 
       {browsing && selected && (
@@ -468,6 +560,28 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           }}
         />
       )}
+
+      <Sheet visible={!!linking} onClose={() => setLinking(null)}>
+        <Text style={kit.sheetTitle}>Follow which null?</Text>
+        <Text style={{ color: color.dim }}>A layer moves, turns, scales and fades with the null it follows.</Text>
+        <ScrollView contentContainerStyle={{ gap: 8 }}>
+          <Button title="None" onPress={() => follow(null)} />
+          {placed
+            .filter((c) => c.kind === 'null')
+            .map((c) => {
+              const above = placed.find((o) => o.id === c.parentId)?.name;
+              return (
+                <Button
+                  key={c.id}
+                  title={above ? `${c.name} (follows ${above})` : c.name!}
+                  disabled={!linking?.some((id) => canLink(project.clips, id, c.id))}
+                  onPress={() => follow(c.id)}
+                />
+              );
+            })}
+          <Button primary title="+ New null" onPress={followNew} />
+        </ScrollView>
+      </Sheet>
 
       <Sheet visible={!!libraryAssets} onClose={() => setLibraryAssets(null)}>
         <Text style={kit.sheetTitle}>Add from library</Text>
@@ -504,5 +618,9 @@ const s = StyleSheet.create({
   column: { width: 48, borderRightWidth: 1, borderRightColor: color.bg, alignItems: 'center', justifyContent: 'space-evenly' },
   side: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
   arrange: { width: 96, height: 76, gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: '#272B3D' },
+  arrangeAll: { flexGrow: 1, justifyContent: 'center', padding: 8 },
+  bar: { position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, borderRadius: radius.m, backgroundColor: '#272B3D' },
+  count: { flex: 1, color: color.text, fontWeight: '700', textAlign: 'center' },
+  act: { minWidth: 58, height: 50, gap: 2, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, paddingHorizontal: 4 },
   export: { backgroundColor: color.accent, borderRadius: radius.s, paddingHorizontal: 14, paddingVertical: 8 },
 });

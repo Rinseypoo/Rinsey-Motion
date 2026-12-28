@@ -132,41 +132,78 @@ if open 'Smoke export'; then
       sleep 3
     fi
   fi
+  # Tapping empty timeline space, left of 0s, lets go of the clip and hides the tool box.
   if at=$(find_at 'Clip still.png'); then
+    adb shell input tap $at
+    sleep 4
+    if at=$(find_at '0s'); then
+      read -r x y <<< "$at"
+      adb shell input tap $((x - 100)) $((y + 100))
+      sleep 6
+      shot 21-deselected
+      if find_at 'Arrange' >/dev/null; then
+        echo 'The tool box is still showing after tapping off the clip'
+        failed=1
+      fi
+      tap 'Add to timeline' && sleep 4 && shot 22-add-menu
+      if ! find_at 'Overlay' >/dev/null; then
+        echo 'The add button did not open its choices'
+        failed=1
+      fi
+    fi
+  else
+    failed=1
+  fi
+fi
+
+# Nulls, hold and drag, checking two layers, grouping and the rotate dial.
+hold() {
+  local at
+  if ! at=$(find_at "$1"); then failed=1; shot "missing-${1// /_}"; return 1; fi
+  adb shell input swipe $at $at 900
+  sleep 3
+}
+home
+if open 'Smoke nulls'; then
+  shot 23-nulls
+  if at=$(find_at 'Clip back.png'); then
     read -r x y <<< "$at"
-    adb shell input tap $x $y
-    sleep 2
     # Measured from the ruler's 0s mark, because the timeline itself can scroll.
-    read -r x y <<< "$(find_at 'Clip still.png')"
     read -r zero _ <<< "$(find_at '0s')"
     before=$((x - zero))
-    adb shell input draganddrop $x $y $((x - 150)) $y 1500
-    sleep 3
-    shot 20-layer-moved
-    read -r x y <<< "$(find_at 'Clip still.png')"
+    adb shell input draganddrop $x $y $((x + 150)) $y 1500
+    sleep 4
+    shot 24-moved
+    read -r x y <<< "$(find_at 'Clip back.png')"
     read -r zero _ <<< "$(find_at '0s')"
-    if [ $((before - (x - zero))) -lt 60 ]; then
+    if [ $(((x - zero) - before)) -lt 60 ]; then
       echo "Holding and dragging did not move the layer ($before -> $((x - zero)))"
       failed=1
     fi
   else
     failed=1
   fi
-  # Tapping empty timeline space, left of 0s, lets go of the clip and hides the tool box.
-  if at=$(find_at '0s'); then
-    read -r x y <<< "$at"
-    adb shell input tap $((x - 100)) $((y + 100))
+  # The tool box from the move is closed, so that both layers are in reach.
+  find_at 'Close clip tools' >/dev/null && tap 'Close clip tools'
+  hold 'Clip front.png'
+  hold 'Clip small.png'
+  shot 25-checked
+  if tap 'Group'; then
     sleep 2
-    shot 21-deselected
-    if find_at 'Arrange' >/dev/null; then
-      echo 'The tool box is still showing after tapping off the clip'
+    shot 26-grouped
+    tap 'Move & Transform' && tap 'Rotate' && shot 27-dial
+    if at=$(find_at 'Rotation dial'); then
+      read -r x y <<< "$at"
+      adb shell input swipe $((x + 150)) $y $x $((y + 150)) 900
+      sleep 3
+      shot 28-turned
+    else
       failed=1
     fi
-    tap 'Add to timeline' && sleep 2 && shot 22-add-menu
-    if ! find_at 'Overlay' >/dev/null; then
-      echo 'The add button did not open its choices'
-      failed=1
-    fi
+    tap 'Opacity' && shot 29-ruler
+    tap 'Back to clip tools'
+    tap 'Close clip tools'
+    tap 'Add to timeline' && tap 'Null' && sleep 3 && shot 30-new-null
   fi
 fi
 

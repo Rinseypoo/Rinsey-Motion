@@ -5,8 +5,9 @@ import type { SkImage } from '@shopify/react-native-skia';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { EFFECTS, shaderSource } from '../core/effects';
+import { carriers, isControl } from '../core/layers';
 import { Project } from '../core/model';
-import { FrameDescription, describeFrame } from '../core/render';
+import { FrameDescription, Placement, describeFrame, describeLayer } from '../core/render';
 import { PlacedClip, clipsAt, placedClips, totalFrames } from '../core/timeline';
 import { mediaUri } from '../platform/services';
 import { color } from '../ui/theme';
@@ -28,6 +29,23 @@ interface SceneProps {
   frame: FrameDescription;
 }
 
+type Step = { translateX: number } | { translateY: number } | { rotate: number } | { scaleX: number } | { scaleY: number } | { scale: number };
+
+/** The canvas-wide movement a null or group puts on the layers it carries. */
+function carry(t: Placement, canvas: Size): Step[] {
+  const pivotX = canvas.width / 2 + (t.anchorX / 100) * canvas.width;
+  const pivotY = canvas.height / 2 + (t.anchorY / 100) * canvas.height;
+  return [
+    { translateX: pivotX + (t.x / 100) * canvas.width },
+    { translateY: pivotY + (t.y / 100) * canvas.height },
+    { rotate: (t.rotation * Math.PI) / 180 },
+    { scaleX: t.scaleX / 100 },
+    { scaleY: t.scaleY / 100 },
+    { translateX: -pivotX },
+    { translateY: -pivotY },
+  ];
+}
+
 /** Draws the source with its transform, then each effect over the result of the one before. */
 export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   if (!image || !raw.width || !raw.height) return null;
@@ -42,7 +60,8 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   const tiles = frame.passes.filter((pass) => pass.type === 'tiles' && programs.get(pass.type));
   const boxWidth = (sideways ? raw.height : raw.width) * fit;
   const boxHeight = (sideways ? raw.width : raw.height) * fit;
-  const place = [
+  const place: Step[] = [
+    ...(frame.parents ?? []).flatMap((parent) => carry(parent, canvas)),
     { translateX: canvas.width / 2 + (t.x / 100) * canvas.width + anchorX },
     { translateY: canvas.height / 2 + (t.y / 100) * canvas.height + anchorY },
     { rotate: (t.rotation * Math.PI) / 180 },
@@ -51,7 +70,7 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
     { translateX: -anchorX },
     { translateY: -anchorY },
   ];
-  const source = [{ rotate: (turn * Math.PI) / 180 }, { scale: fit }, { translateX: -raw.width / 2 }, { translateY: -raw.height / 2 }];
+  const source: Step[] = [{ rotate: (turn * Math.PI) / 180 }, { scale: fit }, { translateX: -raw.width / 2 }, { translateY: -raw.height / 2 }];
   const edge = tiles.length ? 'clamp' : 'decal';
 
   let node = (
@@ -200,11 +219,13 @@ interface Props {
   project: Project;
   frame: number;
   playing: boolean;
+  /** A selected null or group has no picture, so where it is gets marked. */
+  selectedId: string | null;
   onFrame: (frame: number) => void;
   onEnd: () => void;
 }
 
-export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
+export function Preview({ project, frame, playing, selectedId, onFrame, onEnd }: Props) {
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const [sources, setSources] = useState<Record<string, Source>>({});
   const [report] = useState<Report>(() => (key: string, source: Source | null) => {
@@ -232,7 +253,7 @@ export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
   const kind = (c: PlacedClip) => project.assets[c.assetId]!.kind;
 
   // Decoders: what is on screen (topmost first), then what starts within the next second.
-  const soon = placedClips(project).filter((c) => c.startFrame > frame && c.startFrame <= frame + fps);
+  const soon = placedClips(project).filter((c) => !isControl(c) && c.startFrame > frame && c.startFrame <= frame + fps);
   const videos = [...[...active].reverse(), ...soon].filter((c) => kind(c) === 'video').slice(0, MAX_DECODERS);
   // A decoder is tied to a file, not a clip, so cutting between parts of one video reuses it.
   const slots = useRef(new Map<string, string>());
@@ -300,6 +321,12 @@ export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
   const broken = active.flatMap((c) => c.effects.filter((e) => programs.has(e.type) && !programs.get(e.type)));
   const hidden = active.filter((c) => kind(c) === 'video').length - MAX_DECODERS;
 
+  const chosen = placedClips(project).find((c) => c.id === selectedId && isControl(c));
+  const marker = chosen && [
+    ...carriers(project.clips, chosen).map((c) => describeFrame(c, Math.max(0, Math.min(frame - c.start, c.durationFrames - 1)), fps).transform),
+    describeFrame(chosen, offsetIn(chosen, frame), fps).transform,
+  ].flatMap((t) => carry(t, size));
+
   return (
     <View style={s.area} onLayout={onLayout}>
       {videos.map((c) => (
@@ -325,13 +352,20 @@ export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
                   raw={source.raw}
                   turn={source.turn}
                   canvas={size}
-                  frame={describeFrame(c, offsetIn(c, frame), fps)}
+                  frame={describeLayer(project.clips, c, offsetIn(c, frame), fps)}
                 />
               );
             })}
+            {marker && (
+              <Group transform={[...marker, { translateX: size.width / 2 }, { translateY: size.height / 2 }]}>
+                <Rect x={-28} y={-28} width={56} height={56} color={color.cyan} style="stroke" strokeWidth={2} />
+                <Rect x={-12} y={-1} width={24} height={2} color={color.cyan} />
+                <Rect x={-1} y={-12} width={2} height={24} color={color.cyan} />
+              </Group>
+            )}
           </Canvas>
         </Guard>
-        {!project.clips.length && <Text style={s.hint}>Add a video or image to begin</Text>}
+        {!project.clips.some((c) => !isControl(c)) && <Text style={s.hint}>Add a video or image to begin</Text>}
         {hidden > 0 && <Text style={s.hint}>The preview shows {MAX_DECODERS} videos at once. Export tries to include them all.</Text>}
         {broken.length > 0 && <Text style={s.hint}>Effect not supported on this device: {broken.map((e) => e.type).join(', ')}</Text>}
       </View>

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export type AssetKind = 'video' | 'image';
 export type Fps = 24 | 30 | 60;
@@ -62,7 +62,16 @@ export interface Effect {
 /** Times are whole frames at the project frame rate, so edits are frame exact. */
 export interface Clip {
   id: string;
+  /** Empty for nulls and groups, which have no picture of their own. */
   assetId: string;
+  /** A null or a group only moves other layers. Absent for video and pictures. */
+  kind?: 'null' | 'group';
+  /** What a null or group is called. */
+  name?: string;
+  /** The null this layer follows. */
+  parentId?: string;
+  /** The group this layer is in. */
+  groupId?: string;
   /** Timeline frame it begins at. */
   start: number;
   inFrame: number;
@@ -159,6 +168,8 @@ export function parseProject(text: string): Project {
     });
     data.schemaVersion = 4;
   }
+  // Version 5 added nulls, groups and links, none of which older projects have.
+  if (data.schemaVersion === 4) data.schemaVersion = 5;
   const ok =
     data.schemaVersion === SCHEMA_VERSION &&
     typeof data.id === 'string' &&
@@ -175,7 +186,7 @@ export function parseProject(text: string): Project {
     data.clips.every(
       (c) =>
         typeof c.id === 'string' &&
-        !!data.assets[c.assetId] &&
+        (c.kind === 'null' || c.kind === 'group' || (c.kind === undefined && !!data.assets[c.assetId])) &&
         isCount(c.start, 0) &&
         isCount(c.inFrame, 0) &&
         isCount(c.durationFrames, 1) &&

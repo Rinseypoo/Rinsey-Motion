@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { Asset, Project, createProject } from '../src/core/model';
 import { addAssets, setStart, trimEnd, trimStart } from '../src/core/timeline';
 import { addEffect, setParam, toggleKeyframe } from '../src/core/edit';
+import { addNull, linkTo } from '../src/core/layers';
 
 const root = 'tests/fixtures/device';
 const asset = (id: string, file: string, kind: Asset['kind'], width: number, height: number): Asset => ({
@@ -61,7 +62,30 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   p = setParam(p, b, { prop: 'scaleX' }, 0, 60);
   p = setParam(p, b, { prop: 'scaleY' }, 0, 60);
   p = addEffect(addEffect(p, b, 'border'), b, 'shadow');
+  const mover = addNull(p);
+  p = linkTo(mover.project, [b], mover.id);
+  p = setParam(p, mover.id, { prop: 'rotation' }, 0, 20);
   p = { ...p, id: 'smoke0', updatedAt: 20_000, revision: 1 };
+  fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
+  fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
+}
+
+// Still pictures only, so the test phone stays quick enough to hold and drag. The middle one
+// follows Null 2, which follows Null 1: it should appear turned and shifted left.
+{
+  const still = (id: string, name: string) => ({ ...asset(id, 'media/still.png', 'image', 540, 960), name });
+  let p = addAssets(createProject('Smoke nulls', { width: 1080, height: 1920, fps: 30 }, 1000), [still('n1', 'back.png')]);
+  p = addAssets(p, [still('n2', 'front.png')], 0, 45);
+  p = addAssets(p, [still('n3', 'small.png')], 15, 30);
+  const [back, front, small] = [p.clips[0]!.id, p.clips[1]!.id, p.clips[2]!.id];
+  p = setParam(p, back, { prop: 'opacity' }, 0, 35);
+  p = setParam(p, small, { prop: 'y' }, 0, 30);
+  const one = addNull(p);
+  const two = addNull(one.project);
+  p = linkTo(linkTo(two.project, [two.id], one.id), [front], two.id);
+  p = setParam(p, one.id, { prop: 'x' }, 0, -20);
+  p = setParam(p, two.id, { prop: 'rotation' }, 0, 30);
+  p = { ...p, id: 'smoke5', updatedAt: 9000, revision: 1, view: { playheadFrame: 30, pxPerSecond: 60 } };
   fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
   fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
 }
