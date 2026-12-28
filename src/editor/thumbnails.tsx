@@ -30,7 +30,7 @@ function sample(def: EffectDef): Clip {
   transform.scaleX = still(80);
   transform.scaleY = still(80);
   const params = Object.fromEntries(def.params.map((p) => [p.key, still(SHOW[def.type]?.[p.key] ?? p.def)]));
-  return { id: 'thumb', assetId: 'thumb', inFrame: 0, durationFrames: 90, transform, effects: [{ id: 'thumb', type: def.type, enabled: true, params }] };
+  return { id: 'thumb', assetId: 'thumb', start: 0, inFrame: 0, durationFrames: 90, transform, effects: [{ id: 'thumb', type: def.type, enabled: true, params }] };
 }
 
 /** A real rendering of the effect on the sample picture, made once and kept. */

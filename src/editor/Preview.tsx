@@ -207,7 +207,7 @@ interface Props {
 export function Preview({ project, frame, playing, onFrame, onEnd }: Props) {
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const [sources, setSources] = useState<Record<string, Source>>({});
-  const [report] = useState<Report>(() => (key, source) => {
+  const [report] = useState<Report>(() => (key: string, source: Source | null) => {
     setSources((all) => {
       if (source) return { ...all, [key]: source };
       if (!(key in all)) return all;
