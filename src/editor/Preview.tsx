@@ -4,11 +4,11 @@ import { Blur, Canvas, Group, ImageShader, Paint, Rect, Shader, Skia, useImage, 
 import type { SkImage } from '@shopify/react-native-skia';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { EFFECTS, shaderSource } from '../core/effects';
-import { carriers, isControl } from '../core/layers';
+import { EFFECTS, effectDef, shaderSource } from '../core/effects';
+import { carriers, isControl, isPicture } from '../core/layers';
 import { Project } from '../core/model';
-import { FrameDescription, Placement, describeFrame, describeLayer } from '../core/render';
-import { PlacedClip, clipsAt, placedClips, totalFrames } from '../core/timeline';
+import { FrameDescription, Placement, depthScale, describeFrame, describeLayer } from '../core/render';
+import { PlacedClip, clipsAt, placedClips, soundsAt, totalFrames } from '../core/timeline';
 import { mediaUri } from '../platform/services';
 import { color } from '../ui/theme';
 
@@ -46,6 +46,10 @@ function carry(t: Placement, canvas: Size): Step[] {
   ];
 }
 
+function perspective(scale: number, canvas: Size): Step[] {
+  return [{ translateX: canvas.width / 2 }, { translateY: canvas.height / 2 }, { scale }, { translateX: -canvas.width / 2 }, { translateY: -canvas.height / 2 }];
+}
+
 /** Draws the source with its transform, then each effect over the result of the one before. */
 export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   if (!image || !raw.width || !raw.height) return null;
@@ -55,12 +59,16 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   const anchorX = (t.anchorX / 100) * canvas.width;
   const anchorY = (t.anchorY / 100) * canvas.height;
 
-  // Tiles repeats the picture itself, so it works in the picture's own box and the clip's
-  // position, scale and rotation move the whole repeating pattern. The rest work on the canvas.
-  const tiles = frame.passes.filter((pass) => pass.type === 'tiles' && programs.get(pass.type));
+  // Tiles repeats the picture itself, and wipes cut across it, so these work in the picture's
+  // own box and the clip's position, scale and rotation move the result. The rest work on the canvas.
+  const local = frame.passes.filter((pass) => effectDef(pass.type)?.onLayer && programs.get(pass.type));
+  const tiled = local.some((pass) => pass.type === 'tiles');
   const boxWidth = (sideways ? raw.height : raw.width) * fit;
   const boxHeight = (sideways ? raw.width : raw.height) * fit;
+  // Depth grows or shrinks everything about the middle of the screen.
+  const depth = frame.depth ?? 1;
   const place: Step[] = [
+    ...(depth !== 1 ? perspective(depth, canvas) : []),
     ...(frame.parents ?? []).flatMap((parent) => carry(parent, canvas)),
     { translateX: canvas.width / 2 + (t.x / 100) * canvas.width + anchorX },
     { translateY: canvas.height / 2 + (t.y / 100) * canvas.height + anchorY },
@@ -71,7 +79,7 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
     { translateY: -anchorY },
   ];
   const source: Step[] = [{ rotate: (turn * Math.PI) / 180 }, { scale: fit }, { translateX: -raw.width / 2 }, { translateY: -raw.height / 2 }];
-  const edge = tiles.length ? 'clamp' : 'decal';
+  const edge = tiled ? 'clamp' : 'decal';
 
   let node = (
     <ImageShader
@@ -83,21 +91,21 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
       fit="fill"
       tx={edge}
       ty={edge}
-      transform={[...(tiles.length ? [{ translateX: boxWidth / 2 }, { translateY: boxHeight / 2 }] : place), ...source]}
+      transform={[...(local.length ? [{ translateX: boxWidth / 2 }, { translateY: boxHeight / 2 }] : place), ...source]}
     />
   );
-  const rest = frame.passes.filter((pass) => !tiles.includes(pass));
-  [...tiles, ...rest].forEach((pass, i) => {
+  const rest = frame.passes.filter((pass) => !local.includes(pass));
+  [...local, ...rest].forEach((pass, i) => {
     const program = programs.get(pass.type);
     if (!program) return;
-    const box = i < tiles.length ? [boxWidth, boxHeight] : [canvas.width, canvas.height];
+    const box = i < local.length ? [boxWidth, boxHeight] : [canvas.width, canvas.height];
     node = (
       <Shader
         key={`${i}-${pass.type}`}
         source={program}
         uniforms={{ size: box, time: frame.time, ...pass.uniforms }}
-        // The last tiles pass carries the pattern from the picture's box onto the canvas.
-        transform={i === tiles.length - 1 ? [...place, { translateX: -boxWidth / 2 }, { translateY: -boxHeight / 2 }] : undefined}>
+        // The last of these carries the result from the picture's box onto the canvas.
+        transform={i === local.length - 1 ? [...place, { translateX: -boxWidth / 2 }, { translateY: -boxHeight / 2 }] : undefined}>
         {node}
       </Shader>
     );
@@ -131,6 +139,8 @@ type Report = (key: string, source: Source | null) => void;
 
 /** Video decoders are scarce on phones, so the preview runs only this many at once. */
 const MAX_DECODERS = 4;
+/** Audio layers are heard through decoders of their own. */
+const MAX_SOUNDS = 2;
 
 const offsetIn = (clip: PlacedClip, frame: number) => Math.max(0, Math.min(frame - clip.startFrame, clip.durationFrames - 1));
 const covers = (clip: PlacedClip, frame: number) => frame >= clip.startFrame && frame < clip.startFrame + clip.durationFrames;
@@ -253,7 +263,9 @@ export function Preview({ project, frame, playing, selectedId, onFrame, onEnd }:
   const kind = (c: PlacedClip) => project.assets[c.assetId]!.kind;
 
   // Decoders: what is on screen (topmost first), then what starts within the next second.
-  const soon = placedClips(project).filter((c) => !isControl(c) && c.startFrame > frame && c.startFrame <= frame + fps);
+  const coming = placedClips(project).filter((c) => c.startFrame > frame && c.startFrame <= frame + fps);
+  const soon = coming.filter(isPicture);
+  const sounds = [...soundsAt(project, frame), ...coming.filter((c) => c.kind === 'audio')].slice(0, MAX_SOUNDS);
   const videos = [...[...active].reverse(), ...soon].filter((c) => kind(c) === 'video').slice(0, MAX_DECODERS);
   // A decoder is tied to a file, not a clip, so cutting between parts of one video reuses it.
   const slots = useRef(new Map<string, string>());
@@ -322,10 +334,14 @@ export function Preview({ project, frame, playing, selectedId, onFrame, onEnd }:
   const hidden = active.filter((c) => kind(c) === 'video').length - MAX_DECODERS;
 
   const chosen = placedClips(project).find((c) => c.id === selectedId && isControl(c));
-  const marker = chosen && [
+  const placing = chosen && [
     ...carriers(project.clips, chosen).map((c) => describeFrame(c, Math.max(0, Math.min(frame - c.start, c.durationFrames - 1)), fps).transform),
     describeFrame(chosen, offsetIn(chosen, frame), fps).transform,
-  ].flatMap((t) => carry(t, size));
+  ];
+  const marker = placing && [
+    ...perspective(depthScale(placing.reduce((z, t) => z + t.z, 0)) || 1, size),
+    ...placing.flatMap((t) => carry(t, size)),
+  ];
 
   return (
     <View style={s.area} onLayout={onLayout}>
@@ -333,6 +349,14 @@ export function Preview({ project, frame, playing, selectedId, onFrame, onEnd }:
         <VideoSource
           key={slots.current.get(c.id)}
           id={slots.current.get(c.id)!}
+          uri={mediaUri(project.assets[c.assetId]!.file)}
+          {...{ clip: c, frame, fps, playing, report }}
+        />
+      ))}
+      {sounds.map((c) => (
+        <VideoSource
+          key={`sound:${c.id}`}
+          id={`sound:${c.id}`}
           uri={mediaUri(project.assets[c.assetId]!.file)}
           {...{ clip: c, frame, fps, playing, report }}
         />

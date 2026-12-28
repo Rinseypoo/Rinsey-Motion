@@ -13,7 +13,8 @@ const CATEGORIES: { id: Category; name: string; cover: string }[] = [
   { id: 'Blur', name: 'Blur', cover: 'zoomblur' },
   { id: 'Distort', name: 'Distortion / Warp', cover: 'twirl' },
   { id: 'Color', name: 'Color & Light', cover: 'invert' },
-  { id: 'Stylize', name: 'Stylize', cover: 'rgbsplit' },
+  { id: 'Stylize', name: 'Stylize', cover: 'aura' },
+  { id: 'Transition', name: 'Wipes', cover: 'radialwipe' },
   { id: 'Frame', name: 'Border & Shadow', cover: 'border' },
 ];
 

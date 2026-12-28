@@ -2,14 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Autosaver } from '../core/autosave';
 import { keyAt } from '../core/anim';
-import { Target, addEffect, animatedOf, keyframeFrames, resetTransform, toggleKeyframe, toggleMute } from '../core/edit';
+import { Target, addEffect, animatedOf, keyframeFrames, moveKeyframes, resetTransform, toggleKeyframe, toggleMute } from '../core/edit';
 import { effectDef } from '../core/effects';
 import { commit, redo, startHistory, undo } from '../core/history';
 import { addNull, canLink, groupClips, linkTo, ungroup } from '../core/layers';
 import { Asset, Project, cleanName } from '../core/model';
 import * as T from '../core/timeline';
+import { hasSound } from '../platform/exporter';
 import { importMedia } from '../platform/importMedia';
-import { library, projects } from '../platform/services';
+import { library, mediaUri, projects } from '../platform/services';
 import { AssetRow } from '../screens/LibraryScreens';
 import { Button, Header, Icon, IconButton, IconName, RenameSheet, Sheet, s as kit } from '../ui/kit';
 import { color, radius } from '../ui/theme';
@@ -21,8 +22,8 @@ import { ExportSheet } from './ExportSheet';
 import { PanelProps } from './panel';
 import { PresetsPanel } from './PresetsPanel';
 import { Preview } from './Preview';
-import { MODE_PROPS, Mode, TransformPanel } from './TransformPanel';
-import { COMPACT_HEIGHT, Timeline, TIMELINE_HEIGHT } from './Timeline';
+import { Mode, TransformPanel, modeProps } from './TransformPanel';
+import { Timeline, TIMELINE_HEIGHT, compactHeight } from './Timeline';
 
 const MIN_ZOOM = 8;
 const MAX_ZOOM = 240;
@@ -201,6 +202,19 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     setChecked([]);
   };
 
+  const extract = async (id: string) => {
+    const clip = historyRef.current.present.clips.find((c) => c.id === id)!;
+    try {
+      if (!(await hasSound(mediaUri(project.assets[clip.assetId]!.file)))) return Alert.alert('No sound', 'This video has no sound to extract.');
+    } catch (e) {
+      return Alert.alert('Could not read the sound', String(e));
+    }
+    const made = T.extractAudio(historyRef.current.present, id);
+    if (!made.id) return;
+    apply(() => made.project);
+    setSelected(made.id);
+  };
+
   const openTool = (tool: Tool) => {
     setPlaying(false);
     setGraph(false);
@@ -238,7 +252,10 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   // What the keyframe and graph buttons act on.
   const effectPanel = panel === 'effects' || panel === 'color' || panel === 'frame';
   const focused = effectPanel && focus ? selected?.effects.find((e) => e.id === focus.effectId) : undefined;
-  const targets: Target[] = panel === 'transform' ? MODE_PROPS[mode].map((prop) => ({ prop })) : focused ? [focus!] : [];
+  const targets: Target[] =
+    panel === 'transform' && selected ? modeProps(mode, selected).map((prop) => ({ prop })) : focused ? [focus!] : [];
+  // With a setting being edited, the timeline and the arrows show only its own keyframes.
+  const keyTargets = targets.length ? targets : undefined;
   const targetName =
     panel === 'transform' ? mode : focused ? (effectDef(focused.type)?.params.find((q) => q.key === focus!.key)?.label ?? focus!.key) : '';
   const animated = !!panelProps && targets.some((t) => animatedOf(panelProps.clip, t).keys.length > 0);
@@ -260,9 +277,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   };
 
   const keys = selected
-    ? keyframeFrames(selected)
+    ? keyframeFrames(selected, keyTargets)
         .map((f) => selected.startFrame + f - selected.inFrame)
-        .filter((f) => f >= selected.startFrame && f < selected.startFrame + selected.durationFrames)
+        .filter((f) => f >= selected.startFrame && f <= selected.startFrame + selected.durationFrames)
     : [];
   const previousKey = [...keys].reverse().find((f) => f < frame);
   const nextKey = keys.find((f) => f > frame);
@@ -395,6 +412,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           }}
           canCut={insideSelected}
           hasSound={project.assets[selected.assetId]?.kind === 'video'}
+          canExtract={!selected.kind && project.assets[selected.assetId]?.kind === 'video'}
+          onExtract={() => extract(id)}
           muted={!!selected.muted}
           onClose={() => setSelected(null)}
           onTrimStart={() => apply((p) => T.trimStart(p, id, frame - selected.startFrame))}
@@ -442,7 +461,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
                 {arrange('layers', 'Forward', () => apply((p) => T.moveClip(p, id, selectedIndex + 1)), selectedIndex >= placed.length - 1)}
                 {arrange('arrange', 'Backward', () => apply((p) => T.moveClip(p, id, selectedIndex - 1)), selectedIndex <= 0)}
                 {arrange('right', 'To playhead', () => apply((p) => T.setStart(p, id, frame)))}
-                {arrange('link', 'Link to null', () => setLinking([id]))}
+                {selected.kind !== 'audio' && arrange('link', 'Link to null', () => setLinking([id]))}
                 {arrange(
                   'trash',
                   'Delete',
@@ -519,6 +538,12 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           checked={checked}
           onCheck={toggleCheck}
           compact={graphOpen}
+          keyTargets={keyTargets}
+          onMoveKey={(id, from, to) => {
+            apply((p) => moveKeyframes(p, id, keyTargets, from, to));
+            const clip = placed.find((c) => c.id === id)!;
+            seek(clip.startFrame + to - clip.inFrame);
+          }}
           onSelect={select}
           onScrub={setFrame}
           onScrubStart={() => setPlaying(false)}
@@ -532,7 +557,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         {checked.length ? (
           checkedBar()
         ) : selected || !placed.length ? (
-          <View style={[s.box, graphOpen && { height: TIMELINE_HEIGHT + BOX_HEIGHT - COMPACT_HEIGHT }]}>{toolBox()}</View>
+          <View style={[s.box, graphOpen && { height: TIMELINE_HEIGHT + BOX_HEIGHT - compactHeight(zoom) }]}>{toolBox()}</View>
         ) : (
           addButton()
         )}
@@ -603,11 +628,11 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   );
 }
 
-const BOX_HEIGHT = 264;
+const BOX_HEIGHT = 224;
 
 const s = StyleSheet.create({
   transport: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
-  time: { color: color.text, textAlign: 'center', fontSize: 12, fontVariant: ['tabular-nums'], paddingBottom: 2 },
+  time: { color: color.text, textAlign: 'center', fontSize: 12, fontVariant: ['tabular-nums'], marginTop: -4 },
   error: { color: color.danger, paddingHorizontal: 16, fontSize: 12 },
   lower: { height: TIMELINE_HEIGHT + BOX_HEIGHT },
   box: { height: BOX_HEIGHT, backgroundColor: '#1B1E2C' },
@@ -616,7 +641,7 @@ const s = StyleSheet.create({
   fab: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 8 },
   column: { width: 48, borderRightWidth: 1, borderRightColor: color.bg, alignItems: 'center', justifyContent: 'space-evenly' },
-  side: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
+  side: { width: 44, height: 36, alignItems: 'center', justifyContent: 'center' },
   arrange: { width: 96, height: 76, gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: '#272B3D' },
   arrangeAll: { flexGrow: 1, justifyContent: 'center', padding: 8 },
   bar: { position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, borderRadius: radius.m, backgroundColor: '#272B3D' },

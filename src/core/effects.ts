@@ -8,7 +8,7 @@ export interface ParamDef {
   choices?: string[];
 }
 
-export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame';
+export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame' | 'Transition';
 
 export interface EffectDef {
   type: string;
@@ -17,6 +17,8 @@ export interface EffectDef {
   params: ParamDef[];
   /** Body of the SkSL program. Absent for motion effects and Gaussian blur. */
   sksl?: string;
+  /** Works in the layer's own box, so it travels, turns and scales with the layer. */
+  onLayer?: boolean;
 }
 
 const p = (key: string, label: string, min: number, max: number, def: number): ParamDef => ({ key, label, min, max, def });
@@ -98,7 +100,8 @@ half4 main(float2 q) {
   return c / 25.0;
 }`),
 
-  fx('tiles', 'Tiles', 'Distort', [
+  {
+    ...fx('tiles', 'Tiles', 'Distort', [
     p('countX', 'Tile count X', 1, 12, 1),
     p('countY', 'Tile count Y', 1, 12, 1),
     p('scale', 'Scale (%)', 10, 400, 100),
@@ -129,6 +132,8 @@ half4 main(float2 q) {
   }
   return c;
 }`),
+    onLayer: true,
+  },
   fx('mirror', 'Mirror', 'Distort', [pick('side', 'Keep', ['Left', 'Right', 'Top', 'Bottom']), p('center', 'Center', 5, 95, 50)], `
 half4 main(float2 q) {
   float2 m = size * center * 0.01;
@@ -391,3 +396,166 @@ export function shaderSource(def: EffectDef): string {
   const uniforms = def.params.map((param) => `uniform float ${uniformName(param.key)};`).join('\n');
   return `uniform shader image;\nuniform float2 size;\nuniform float time;\n${uniforms}\n${def.sksl}`;
 }
+
+/** Colors offered by the aura. */
+const FLAMES = ['Red', 'Purple', 'Blue', 'Cyan', 'Yellow', 'Green', 'White', 'Black'];
+
+/*
+ * A flame-like glow hugging the subject: rings of samples find how near the silhouette a
+ * pixel is, and moving noise tears that into tongues. Bright jagged streaks, a crack of
+ * energy across the middle and drifting embers go on top.
+ */
+EFFECTS.push(
+  fx(
+    'aura',
+    'Aura',
+    'Stylize',
+    [
+      pick('shape', 'Shape from', ['Cut-out', 'Bright parts']),
+      p('cut', 'Dark cut (%)', 0, 90, 15),
+      p('reach', 'Size', 0, 25, 7),
+      p('strength', 'Intensity', 0, 150, 100),
+      p('flame', 'Flames', 0, 100, 65),
+      p('speed', 'Speed', 0, 10, 3),
+      p('sparks', 'Lightning', 0, 100, 60),
+      p('crack', 'Energy crack', 0, 100, 50),
+      p('embers', 'Embers', 0, 100, 45),
+      pick('tone', 'Color', FLAMES),
+    ],
+    `
+float3 paint(float i) {
+  if (i < 0.5) return float3(1.0, 0.04, 0.09);
+  if (i < 1.5) return float3(0.62, 0.2, 1.0);
+  if (i < 2.5) return float3(0.1, 0.35, 1.0);
+  if (i < 3.5) return float3(0.05, 0.86, 0.98);
+  if (i < 4.5) return float3(1.0, 0.76, 0.05);
+  if (i < 5.5) return float3(0.1, 0.95, 0.3);
+  if (i < 6.5) return float3(0.96, 0.97, 1.0);
+  return float3(0.02, 0.0, 0.03);
+}
+float rand(float2 p) {
+  p = fract(p * float2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(float2 p) {
+  float2 i = floor(p);
+  float2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rand(i), rand(i + float2(1.0, 0.0)), f.x), mix(rand(i + float2(0.0, 1.0)), rand(i + float2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(float2 p) {
+  return vnoise(p) * 0.57 + vnoise(p * 2.03 + 11.7) * 0.29 + vnoise(p * 4.01 + 3.1) * 0.14;
+}
+float body(float2 p) {
+  half4 c = image.eval(p);
+  if (shape < 0.5) return c.a;
+  float k = cut * 0.01;
+  return smoothstep(k, k + 0.08, max(c.r, max(c.g, c.b)));
+}
+float around(float2 p, float r, float twist) {
+  float total = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float a = float(i) * 0.5235988 + twist;
+    total += body(p + float2(cos(a), sin(a)) * r);
+  }
+  return total / 12.0;
+}
+half4 main(float2 q) {
+  half4 src = image.eval(q);
+  float r = reach * 0.01 * size.x;
+  if (r <= 0.0 || strength <= 0.0) return src;
+  float t = time * speed;
+  float2 n = q / r;
+  float3 tone_ = paint(tone);
+  float3 hot = mix(tone_, float3(1.0), 0.7);
+  float power = strength * 0.01;
+
+  float2 warp = float2(fbm(n * 1.3 + float2(0.0, t)), fbm(n * 1.3 + float2(7.3, t * 1.3))) - 0.5;
+  float2 at = q + warp * r * flame * 0.018;
+  at.y += r * flame * 0.008 * fbm(n * 1.9 + float2(3.0, t * 1.7));
+  float near = min(1.0, around(at, r * 0.25, 0.0) * 3.0) + min(1.0, around(at, r * 0.5, 0.26) * 3.0)
+    + min(1.0, around(at, r * 0.75, 0.13) * 3.0) + min(1.0, around(at, r, 0.39) * 3.0);
+  near *= 0.25;
+  float tongues = near + (fbm(n * 2.6 + float2(t * 0.4, t * 2.0)) - 0.5) * flame * 0.014;
+  float glow = max(smoothstep(0.36, 0.6, tongues) * step(0.01, near), near * near * 0.55);
+  float inside = body(q);
+  float a = clamp(glow * power, 0.0, 1.0) * (1.0 - inside);
+  float hotness = smoothstep(0.8, 1.0, near) * smoothstep(0.35, 0.75, fbm(n * 3.5 - float2(0.0, t * 3.0)));
+  float3 flameColor = mix(tone_ * (0.55 + 0.45 * smoothstep(0.3, 0.9, tongues)), hot, hotness);
+  float3 rgb = float3(src.rgb) * (1.0 - a) + flameColor * a;
+  float alpha = src.a * (1.0 - a) + a;
+
+  float rim = 0.0;
+  if (inside > 0.001) {
+    rim = inside * smoothstep(0.05, 0.6, 1.0 - around(q + warp * r * 0.4, r * 0.45, 0.2)) * min(power, 1.0);
+    rgb = mix(rgb, tone_ * alpha, rim * 0.8);
+  }
+
+  float ridge = 1.0 - abs(vnoise(n * 2.4 + warp * 5.0 + float2(floor(time * 12.0) * 7.1, 0.0)) * 2.0 - 1.0);
+  float bolt = smoothstep(0.9, 0.99, ridge) * smoothstep(0.4, 0.65, vnoise(n * 0.8 + float2(t, 0.0)));
+  bolt *= max(rim, a * smoothstep(0.55, 0.95, near)) * sparks * 0.01;
+  rgb = mix(rgb, hot * alpha, clamp(bolt * 1.6, 0.0, 1.0));
+
+  if (crack > 0.0 && inside > 0.001) {
+    float x = q.x / size.x - 0.5;
+    float jag = (fbm(float2(q.x / size.x * 26.0, floor(time * 10.0) * 3.7)) - 0.5) * 0.09;
+    float base = (q.y - size.y * 0.5) / size.x + x * 0.22;
+    float d = abs(base - jag);
+    float span = 1.0 - smoothstep(0.14, 0.3, abs(x));
+    float k = crack * 0.01 * inside * span;
+    rgb = mix(rgb, tone_ * alpha, (1.0 - smoothstep(0.0, 0.11, abs(base))) * min(1.0, k * 1.6));
+    rgb = mix(rgb, hot * alpha, (1.0 - smoothstep(0.004, 0.022, d)) * min(1.0, k * 1.8));
+  }
+
+  float2 g = float2(q.x, q.y + time * speed * 0.035 * size.x) / (0.09 * size.x);
+  float2 id = floor(g);
+  if (rand(id) < embers * 0.0045) {
+    float2 f = fract(g) - 0.5 - (float2(rand(id + 1.7), rand(id + 5.3)) - 0.5) * 0.55;
+    f.x *= 1.7;
+    float spot = 1.0 - smoothstep(0.07, 0.2, length(f) + (vnoise(g * 7.0) - 0.5) * 0.16);
+    if (spot > 0.0) {
+      spot *= smoothstep(0.0, 0.08, around(q, r * 2.4, 0.3)) * (1.0 - inside) * min(power, 1.0);
+      rgb = rgb * (1.0 - spot) + tone_ * spot;
+      alpha = alpha * (1.0 - spot) + spot;
+    }
+  }
+  return half4(half3(clamp(rgb, 0.0, alpha)), half(alpha));
+}`,
+  ),
+);
+
+/* Transitions. Keyframe Completion from 0 to 100 to wipe a layer away, or 100 to 0 to reveal it. */
+EFFECTS.push(
+  {
+    ...fx('wipe', 'Wipe', 'Transition', [p('amount', 'Completion (%)', 0, 100, 50), p('angle', 'Angle (°)', -180, 180, 0), p('feather', 'Feather', 0, 100, 3)], `
+half4 main(float2 q) {
+  float a = angle * 0.0174533;
+  float2 d = float2(cos(a), sin(a));
+  float along = dot(q - size * 0.5, d) / (abs(d.x) * size.x + abs(d.y) * size.y) + 0.5;
+  float f = feather * 0.005 + 0.001;
+  float c = amount * 0.01 * (1.0 + 2.0 * f) - f;
+  return image.eval(q) * smoothstep(c - f, c + f, along);
+}`),
+    onLayer: true,
+  },
+  {
+    ...fx('radialwipe', 'Radial Wipe', 'Transition', [
+      p('amount', 'Completion (%)', 0, 100, 50),
+      p('angle', 'Start angle (°)', -180, 180, 0),
+      pick('dir', 'Direction', ['Clockwise', 'Counter', 'Both']),
+      p('centerX', 'Center X', 0, 100, 50),
+      p('centerY', 'Center Y', 0, 100, 50),
+      p('feather', 'Feather', 0, 100, 2),
+    ], `
+half4 main(float2 q) {
+  float2 v = q - size * float2(centerX, centerY) * 0.01;
+  float turn = fract((atan(v.y, v.x) * 57.29578 + 90.0 - angle) / 360.0);
+  float along = dir < 0.5 ? turn : dir < 1.5 ? 1.0 - turn : 1.0 - abs(turn * 2.0 - 1.0);
+  float f = feather * 0.005 + 0.001;
+  float c = amount * 0.01 * (1.0 + 2.0 * f) - f;
+  return image.eval(q) * smoothstep(c - f, c + f, along);
+}`),
+    onLayer: true,
+  },
+);

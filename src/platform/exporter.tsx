@@ -13,11 +13,15 @@ interface NativeExport {
   addFrame(rgba: Uint8Array): Promise<void>;
   finish(name: string): Promise<string>;
   cancel(): Promise<void>;
+  hasAudio(uri: string): Promise<boolean>;
 }
 
 const native = requireOptionalNativeModule<NativeExport>('RinseExport');
 
 export const canExport = !!native;
+
+/** Whether a media file carries any sound. Assumed so where the phone cannot be asked. */
+export const hasSound = async (uri: string): Promise<boolean> => (native ? native.hasAudio(uri) : true);
 
 export interface ExportOptions {
   short: number;
@@ -37,7 +41,7 @@ type Video = Awaited<ReturnType<typeof Skia.Video>>;
  * Seeks until the decoder shows the wanted moment. A decoder that has just been opened, on a
  * busy phone, can take more than one go to produce its first picture.
  */
-async function frameAt(video: Video, ms: number, frameMs: number) {
+export async function frameAt(video: Video, ms: number, frameMs: number) {
   const position = video as { currentTime?: () => number };
   for (let attempt = 1; ; attempt++) {
     video.seek(ms);

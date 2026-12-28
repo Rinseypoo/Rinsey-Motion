@@ -6,8 +6,11 @@ import { color, radius } from '../ui/theme';
 export type Tool = 'color' | 'frame' | 'opacity' | 'transform' | 'arrange' | 'presets' | 'effects';
 
 interface Props {
-  /** Set for a null or a group, which have no picture of their own. */
-  kind?: 'null' | 'group';
+  /** Set for a null, group or audio layer, which have no picture of their own. */
+  kind?: 'null' | 'group' | 'audio';
+  /** The layer is a video whose sound can be taken out. */
+  canExtract: boolean;
+  onExtract: () => void;
   onLink: () => void;
   onUngroup: () => void;
   /** The playhead is inside the clip, so it can be cut there. */
@@ -55,16 +58,24 @@ export function ClipMenu(props: Props) {
         {small('close', 'Close clip tools', props.onClose)}
         <View style={s.cuts}>
           {small('cutStart', 'Trim start', props.onTrimStart, !props.canCut || props.kind === 'group', true)}
-          {small('cutBoth', 'Split', props.onSplit, !props.canCut || !!props.kind, true)}
+          {small('cutBoth', 'Split', props.onSplit, !props.canCut || props.kind === 'null' || props.kind === 'group', true)}
           {small('cutEnd', 'Trim end', props.onTrimEnd, !props.canCut || props.kind === 'group', true)}
         </View>
-        {small('link', 'Link to null', props.onLink)}
+        {props.kind !== 'audio' && small('link', 'Link to null', props.onLink)}
         {small(props.muted ? 'muted' : 'sound', props.muted ? 'Unmute' : 'Mute', props.onMute, !props.hasSound)}
       </View>
       <View style={s.row}>
         {!props.kind && tile('color', 'color', 'Color & Fill')}
         {!props.kind && tile('frame', 'frame', 'Border & Shadow')}
-        {tile('opacity', 'opacity', 'Opacity')}
+        {props.kind !== 'audio' && tile('opacity', 'opacity', 'Opacity')}
+        {props.canExtract && (
+          <Pressable style={({ pressed }) => [s.tile, pressed && s.pressed]} onPress={props.onExtract} accessibilityRole="button" accessibilityLabel="Extract audio">
+            <Icon name="sound" size={28} />
+            <Text numberOfLines={1} adjustsFontSizeToFit style={s.label}>
+              Extract audio
+            </Text>
+          </Pressable>
+        )}
         {props.kind === 'group' && (
           <Pressable style={({ pressed }) => [s.tile, pressed && s.pressed]} onPress={props.onUngroup} accessibilityRole="button" accessibilityLabel="Ungroup">
             <Icon name="ungroup" size={28} />
@@ -73,7 +84,7 @@ export function ClipMenu(props: Props) {
         )}
       </View>
       <View style={s.row}>
-        {tile('transform', 'transform', 'Move & Transform')}
+        {props.kind !== 'audio' && tile('transform', 'transform', 'Move & Transform')}
         {tile('arrange', 'arrange', 'Arrange')}
         {!props.kind && tile('presets', 'star', 'Presets')}
         {!props.kind && tile('effects', 'effects', 'Effects')}

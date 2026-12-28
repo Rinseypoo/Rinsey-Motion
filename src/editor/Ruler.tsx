@@ -14,11 +14,13 @@ interface Props {
   /** Written in a box to the left, when there is nothing above naming it. */
   name?: string;
   unit?: string;
+  /** Change per point of finger travel, where the range alone would make it too quick. */
+  rate?: number;
 }
 
 const HEIGHT = 44;
 const SPACING = 9;
-const NEEDLE = '#5CF2A0';
+const NEEDLE = color.accentSoft;
 
 const stepFor = (min: number, max: number) => (max - min > 50 ? 1 : max - min > 10 ? 0.1 : 0.01);
 /** How much one point of finger travel changes the value. */
@@ -55,7 +57,7 @@ export function Ruler(props: Props) {
         }
         const { min, max, onChange } = live.current;
         const step = stepFor(min, max);
-        const raw = from + (g.dx - origin) * perPoint(min, max);
+        const raw = from + (g.dx - origin) * (live.current.rate ?? perPoint(min, max));
         onChange(Math.max(min, Math.min(max, Math.round(raw / step) * step)));
       },
       onPanResponderRelease: finish,
@@ -63,7 +65,7 @@ export function Ruler(props: Props) {
     });
   });
 
-  const travel = (props.value - props.min) / (perPoint(props.min, props.max) || 1);
+  const travel = (props.value - props.min) / (props.rate ?? (perPoint(props.min, props.max) || 1));
   const offset = ((travel % SPACING) + SPACING) % SPACING;
   const middle = width / 2;
   const ticks = Array.from({ length: Math.ceil(width / SPACING) }, (_, i) => offset + i * SPACING);

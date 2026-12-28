@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { valueAt } from '../core/anim';
 import { setParam } from '../core/edit';
+import { isControl } from '../core/layers';
 import { Clip, Project, TransformProp } from '../core/model';
 import { Icon, IconName } from '../ui/kit';
 import { color, radius } from '../ui/theme';
@@ -14,8 +15,8 @@ export type Mode = (typeof MODES)[number];
 
 const MODE_ICONS: Record<Mode, IconName> = { Move: 'transform', Rotate: 'rotate', Scale: 'scale', Stretch: 'stretch', Opacity: 'opacity', Anchor: 'anchor' };
 
-export const MODE_PROPS: Record<Mode, TransformProp[]> = {
-  Move: ['x', 'y'],
+const MODE_PROPS: Record<Mode, TransformProp[]> = {
+  Move: ['x', 'y', 'z'],
   Scale: ['scaleX', 'scaleY'],
   Stretch: ['scaleX', 'scaleY'],
   Rotate: ['rotation'],
@@ -23,9 +24,13 @@ export const MODE_PROPS: Record<Mode, TransformProp[]> = {
   Anchor: ['anchorX', 'anchorY'],
 };
 
+/** The settings a mode edits, which are keyframed together. Only nulls and groups have depth. */
+export const modeProps = (mode: Mode, clip: Clip): TransformProp[] => MODE_PROPS[mode].filter((p) => p !== 'z' || isControl(clip));
+
 const LIMITS: Record<TransformProp, [number, number]> = {
   x: [-300, 300],
   y: [-300, 300],
+  z: [-900, 90],
   scaleX: [1, 1000],
   scaleY: [1, 1000],
   rotation: [-3600, 3600],
@@ -120,6 +125,8 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
   const ruler = (prop: TransformProp, name: string, unit = '%') => (
     <Ruler
       key={prop}
+      // A small step in Z is a big change in size.
+      rate={prop === 'z' ? 0.4 : undefined}
       name={name}
       label={name}
       unit={unit}
@@ -185,6 +192,7 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
           <>
             <Text style={s.dim}>
               X {value('x').toFixed(1)}   Y {value('y').toFixed(1)}
+              {isControl(clip) ? `   Z ${value('z').toFixed(1)}` : ''}
             </Text>
             <View {...responder.panHandlers} style={s.pad} onLayout={(e) => setPadWidth(e.nativeEvent.layout.width)} accessibilityLabel="Trackpad">
               <View pointerEvents="none" style={s.crossH} />
@@ -193,12 +201,16 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
                 Drag to move · pinch to scale and rotate
               </Text>
             </View>
-            <View style={s.row}>
-              {nudge('◀', 'x', -1)}
-              {nudge('▶', 'x', 1)}
-              {nudge('▲', 'y', -1)}
-              {nudge('▼', 'y', 1)}
-            </View>
+            {isControl(clip) ? (
+              ruler('z', 'Z', '')
+            ) : (
+              <View style={s.row}>
+                {nudge('◀', 'x', -1)}
+                {nudge('▶', 'x', 1)}
+                {nudge('▲', 'y', -1)}
+                {nudge('▼', 'y', 1)}
+              </View>
+            )}
           </>
         );
     }
@@ -210,7 +222,9 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
       <View style={s.modes}>
         {MODES.map((m) => (
           <Pressable key={m} style={[s.mode, m === mode && s.modeOn]} onPress={() => setMode(m)} accessibilityRole="button" accessibilityLabel={m}>
-            <Icon name={MODE_ICONS[m]} tint={m === mode ? '#5CF2A0' : color.text} />
+            <Icon name={MODE_ICONS[m]} tint={m === mode ? color.accentSoft : color.text} />
+            {/* A diamond marks the settings that are animated, each with keyframes of its own. */}
+            {modeProps(m, clip).some((p) => clip.transform[p].keys.length > 0) && <View pointerEvents="none" style={s.animated} />}
           </Pressable>
         ))}
       </View>
@@ -223,7 +237,8 @@ const s = StyleSheet.create({
   body: { flex: 1, padding: 8, gap: 6 },
   rulers: { flex: 1, justifyContent: 'center', gap: 14 },
   modes: { width: 48, borderLeftWidth: 1, borderLeftColor: color.bg, alignItems: 'center', justifyContent: 'space-evenly' },
-  mode: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s },
+  animated: { position: 'absolute', right: 4, top: 4, width: 6, height: 6, backgroundColor: color.cyan, transform: [{ rotate: '45deg' }] },
+  mode: { width: 42, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s },
   modeOn: { backgroundColor: '#161722' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pad: { flex: 1, minHeight: 90, borderRadius: radius.m, backgroundColor: color.raised, borderWidth: 1, borderColor: color.line, justifyContent: 'flex-end', alignItems: 'center' },

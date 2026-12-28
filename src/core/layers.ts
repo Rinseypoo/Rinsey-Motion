@@ -4,9 +4,14 @@ import { Clip, Project, defaultTransform, newId } from './model';
 
 export const isControl = (c: Clip): boolean => c.kind === 'null' || c.kind === 'group';
 
+/** A layer with something to draw. */
+export const isPicture = (c: Clip): boolean => c.kind === undefined;
+
+const WORDS = { null: 'Null', group: 'Group', audio: 'Audio' } as const;
+
 /** "Null 1", "Group 2": one more than the highest number in use. */
-export function nextName(clips: Clip[], kind: 'null' | 'group'): string {
-  const word = kind === 'null' ? 'Null' : 'Group';
+export function nextName(clips: Clip[], kind: 'null' | 'group' | 'audio'): string {
+  const word = WORDS[kind];
   const used = clips.filter((c) => c.kind === kind).map((c) => Number(c.name?.slice(word.length + 1)) || 0);
   return `${word} ${Math.max(0, ...used) + 1}`;
 }

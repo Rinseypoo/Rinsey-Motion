@@ -64,6 +64,10 @@ class RinseExportModule : Module() {
       }
     }
 
+    AsyncFunction("hasAudio") { uri: String ->
+      AudioMixer(context).hasAudio(uri)
+    }
+
     AsyncFunction("cancel") { ->
       close()
     }

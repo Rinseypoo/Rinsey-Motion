@@ -1,4 +1,4 @@
-import { isControl, membersOf, nextName } from './layers';
+import { isControl, isPicture, membersOf, nextName } from './layers';
 import { Asset, Clip, Project, defaultTransform, newId, still } from './model';
 
 /** Pure edit operations. Each returns a new project, or the same object if nothing changed. */
@@ -35,7 +35,7 @@ export function clampFrame(p: Project, frame: number): number {
 export function clipsAt(p: Project, frame: number): PlacedClip[] {
   const total = totalFrames(p);
   const at = frame >= total ? total - 1 : frame;
-  return placedClips(p).filter((c) => !isControl(c) && at >= c.startFrame && at < c.startFrame + c.durationFrames);
+  return placedClips(p).filter((c) => isPicture(c) && at >= c.startFrame && at < c.startFrame + c.durationFrames);
 }
 
 export function sourceFrames(p: Project, asset: Asset): number {
@@ -182,6 +182,36 @@ export function deleteClip(p: Project, clipId: string): Project {
       return parentId === c.parentId && groupId === c.groupId ? c : { ...c, parentId, groupId };
     });
   return { ...p, clips };
+}
+
+/** Audio layers playing at a frame. */
+export function soundsAt(p: Project, frame: number): PlacedClip[] {
+  return placedClips(p).filter((c) => c.kind === 'audio' && frame >= c.startFrame && frame < c.startFrame + c.durationFrames);
+}
+
+/**
+ * Takes a video's sound out onto its own layer, just below it and lined up with it, and
+ * silences the video so it is not heard twice.
+ */
+export function extractAudio(p: Project, clipId: string): { project: Project; id: string | null } {
+  const i = indexOf(p, clipId);
+  const c = p.clips[i];
+  if (!c || !isPicture(c) || p.assets[c.assetId]?.kind !== 'video') return { project: p, id: null };
+  const sound: Clip = {
+    id: newId('clip'),
+    assetId: c.assetId,
+    kind: 'audio',
+    name: nextName(p.clips, 'audio'),
+    start: c.start,
+    inFrame: c.inFrame,
+    durationFrames: c.durationFrames,
+    transform: defaultTransform(),
+    effects: [],
+  };
+  if (c.groupId) sound.groupId = c.groupId;
+  const clips = [...p.clips];
+  clips.splice(i, 1, sound, { ...c, muted: true });
+  return { project: { ...p, clips }, id: sound.id };
 }
 
 /** Changes which layer a clip is on. 0 is the bottom. */

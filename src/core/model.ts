@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export type AssetKind = 'video' | 'image';
 export type Fps = 24 | 30 | 60;
@@ -35,6 +35,8 @@ export interface Animated {
 export const TRANSFORM_DEFAULTS = {
   x: 0,
   y: 0,
+  /** Depth, used by nulls and groups. Positive is nearer the viewer. */
+  z: 0,
   scaleX: 100,
   scaleY: 100,
   rotation: 0,
@@ -64,9 +66,12 @@ export interface Clip {
   id: string;
   /** Empty for nulls and groups, which have no picture of their own. */
   assetId: string;
-  /** A null or a group only moves other layers. Absent for video and pictures. */
-  kind?: 'null' | 'group';
-  /** What a null or group is called. */
+  /**
+   * A null or a group only moves other layers. An audio layer is the sound alone of its video
+   * file. Absent for video and pictures.
+   */
+  kind?: 'null' | 'group' | 'audio';
+  /** What a null, group or audio layer is called. */
   name?: string;
   /** The null this layer follows. */
   parentId?: string;
@@ -170,6 +175,11 @@ export function parseProject(text: string): Project {
   }
   // Version 5 added nulls, groups and links, none of which older projects have.
   if (data.schemaVersion === 4) data.schemaVersion = 5;
+  // Version 6 added depth and audio layers.
+  if (data.schemaVersion === 5 && Array.isArray(data.clips)) {
+    data.clips = data.clips.map((c) => ({ ...c, transform: { ...c.transform, z: c.transform?.z ?? still(0) } }));
+    data.schemaVersion = 6;
+  }
   const ok =
     data.schemaVersion === SCHEMA_VERSION &&
     typeof data.id === 'string' &&
@@ -186,7 +196,7 @@ export function parseProject(text: string): Project {
     data.clips.every(
       (c) =>
         typeof c.id === 'string' &&
-        (c.kind === 'null' || c.kind === 'group' || (c.kind === undefined && !!data.assets[c.assetId])) &&
+        (c.kind === 'null' || c.kind === 'group' || ((c.kind === undefined || c.kind === 'audio') && !!data.assets[c.assetId])) &&
         isCount(c.start, 0) &&
         isCount(c.inFrame, 0) &&
         isCount(c.durationFrames, 1) &&

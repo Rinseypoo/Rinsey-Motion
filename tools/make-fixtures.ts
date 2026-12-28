@@ -89,3 +89,23 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
   fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
 }
+
+// The aura on a cut-out, and the two wipes on small pictures. The clover's size and position
+// have keyframes of their own, which the test shows apart and drags.
+{
+  const still = (id: string, name: string, file = 'media/still.png') => ({ ...asset(id, file, 'image', 540, 960), name });
+  let p = addAssets(createProject('Smoke aura', { width: 1080, height: 1920, fps: 30 }, 1000), [still('c1', 'clover.png', 'media/clover.png')]);
+  p = addAssets(p, [still('c2', 'wiped.png')], 0, 28);
+  p = addAssets(p, [still('c3', 'radial.png')], 0, 28);
+  const [clover, wiped, radial] = [p.clips[0]!.id, p.clips[1]!.id, p.clips[2]!.id];
+  p = addEffect(p, clover, 'aura');
+  p = toggleKeyframe(p, clover, [{ prop: 'scaleX' }, { prop: 'scaleY' }], 0);
+  p = setParam(setParam(p, clover, { prop: 'scaleX' }, 30, 90), clover, { prop: 'scaleY' }, 30, 90);
+  p = toggleKeyframe(p, clover, [{ prop: 'x' }, { prop: 'y' }], 60);
+  p = setParam(setParam(p, wiped, { prop: 'x' }, 0, -30), wiped, { prop: 'y' }, 0, -34);
+  p = setParam(setParam(p, radial, { prop: 'x' }, 0, 30), radial, { prop: 'y' }, 0, -34);
+  p = addEffect(addEffect(p, wiped, 'wipe'), radial, 'radialwipe');
+  p = { ...p, id: 'smoke6', updatedAt: 19_000, revision: 1, view: { playheadFrame: 30, pxPerSecond: 60 } };
+  fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
+  fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
+}

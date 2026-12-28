@@ -29,8 +29,12 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Ruler sliders, a rotation dial and a large graph editor
 - Split, trim, duplicate, delete, undo, redo
 - Move, scale, stretch, rotate, opacity and anchor with a trackpad and two-finger gestures
-- Keyframes on transforms and effect settings, with a curve editor
-- Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize, color, border and shadow
+- Keyframes on transforms and effect settings, with a curve editor. Each setting keeps its own, and
+  holding a keyframe on the timeline moves it
+- Nulls and groups have depth (Z)
+- Extract a video's sound onto its own layer
+- Zooming the timeline makes clips wider and taller, with pictures on them
+- Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize (including Aura), color, border and shadow, wipe and radial wipe
 - Effect browser with previews, search and recent effects; saved presets
 - Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
 
@@ -45,6 +49,8 @@ Not built yet: text, audio editing beyond mute, masks, blend modes, speed ramps 
 - [ ] Add an overlay, hold and drag it in time and to another layer, then play
 - [ ] Hold two layers, group them, and rotate the group with the dial
 - [ ] Add a null, link a layer to it, move the null, then export
+- [ ] Put Aura on a cut-out picture, and keyframe a Wipe from 0 to 100
+- [ ] Extract a video's audio, move it, then export and listen
 - [ ] Force-close the app and reopen: edits are still there
 - [ ] Export, then play the video from the gallery and listen to it
 

@@ -1,4 +1,4 @@
-import { Animated, Clip, Effect, Project, Transform, TransformProp, newId } from './model';
+import { Animated, Clip, Effect, Project, Transform, TransformProp, defaultTransform, newId } from './model';
 import { FileStore } from './storage';
 
 /** A saved look: transform and effects, with keyframe times counted from the clip's start. */
@@ -29,7 +29,8 @@ export function presetFromClip(clip: Clip, name: string): Preset {
 export function applyPreset(p: Project, clipId: string, preset: Preset): Project {
   const clips = p.clips.map((c) => {
     if (c.id !== clipId) return c;
-    const look = shiftAll(preset.transform, preset.effects, c.inFrame);
+    // A preset saved by an earlier version lacks the newer properties.
+    const look = shiftAll({ ...defaultTransform(), ...preset.transform }, preset.effects, c.inFrame);
     return { ...c, transform: look.transform, effects: look.effects.map((e) => ({ ...e, id: newId('fx') })) };
   });
   return { ...p, clips };

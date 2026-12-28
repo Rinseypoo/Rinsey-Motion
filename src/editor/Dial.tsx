@@ -11,7 +11,7 @@ interface Props {
 }
 
 const KNOB = 17;
-const ARC = '#5CF2A0';
+const ARC = color.accentSoft;
 
 /** Turn the circle to rotate: the knob follows the finger round, and keeps counting past a full turn. */
 export function Dial(props: Props) {

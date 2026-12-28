@@ -21,6 +21,16 @@ export interface FrameDescription {
   time: number;
   /** How the nulls and groups carrying this layer are placed, outermost first. */
   parents?: Placement[];
+  /** How much bigger depth makes the layer, about the middle of the screen. Absent for 1. */
+  depth?: number;
+}
+
+/** How far the viewer is from the screen, in the units of Z. */
+const EYE = 100;
+
+/** Perspective: a layer at Z looks this much bigger. Zero once it has passed the viewer. */
+export function depthScale(z: number): number {
+  return z >= EYE - 1 ? 0 : EYE / (EYE - z);
 }
 
 const TAU = Math.PI * 2;
@@ -126,9 +136,15 @@ export function describeFrame(clip: Clip, offset: number, fps: number): FrameDes
 export function describeLayer(clips: Clip[], clip: Clip, offset: number, fps: number): FrameDescription {
   const frame = describeFrame(clip, offset, fps);
   const above = carriers(clips, clip);
-  if (!above.length) return frame;
+  if (!above.length) {
+    const depth = depthScale(frame.transform.z);
+    if (depth === 1) return frame;
+    return { ...frame, depth, transform: { ...frame.transform, opacity: depth ? frame.transform.opacity : 0 } };
+  }
   const at = clip.start + offset;
   const parents = above.map((c) => describeFrame(c, Math.max(0, Math.min(at - c.start, c.durationFrames - 1)), fps).transform);
-  const opacity = parents.reduce((o, parent) => (o * parent.opacity) / 100, frame.transform.opacity);
-  return { ...frame, transform: { ...frame.transform, opacity }, parents };
+  const depth = depthScale(parents.reduce((z, parent) => z + parent.z, frame.transform.z));
+  // A layer that has passed the viewer is behind them, so it is not seen.
+  const opacity = depth ? parents.reduce((o, parent) => (o * parent.opacity) / 100, frame.transform.opacity) : 0;
+  return { ...frame, transform: { ...frame.transform, opacity }, parents, ...(depth !== 1 ? { depth } : {}) };
 }

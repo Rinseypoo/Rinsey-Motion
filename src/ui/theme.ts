@@ -6,6 +6,8 @@ export const color = {
   text: '#F2F2F7',
   dim: '#8E8EA0',
   accent: '#8B5CF6',
+  /** The same purple, light enough for small marks and text on dark. */
+  accentSoft: '#A78BFA',
   cyan: '#22D3EE',
   danger: '#F4506A',
 };

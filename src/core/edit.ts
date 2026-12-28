@@ -78,8 +78,30 @@ export function moveEffect(p: Project, clipId: string, effectId: string, by: num
   });
 }
 
-/** Source frames that have a keyframe on any property of the clip. */
-export function keyframeFrames(clip: Clip): number[] {
-  const all = [...Object.values(clip.transform), ...clip.effects.flatMap((e) => Object.values(e.params))];
+const everything = (clip: Clip): Animated[] => [...Object.values(clip.transform), ...clip.effects.flatMap((e) => Object.values(e.params))];
+
+/** Source frames that have a keyframe, on the given properties or on any property of the clip. */
+export function keyframeFrames(clip: Clip, targets?: Target[]): number[] {
+  const all = targets ? targets.map((t) => animatedOf(clip, t)) : everything(clip);
   return [...new Set(all.flatMap((a) => a.keys.map((k) => k.f)))].sort((a, b) => a - b);
+}
+
+/**
+ * Moves the keyframes at one source frame to another, on the given properties or on all of
+ * them. A keyframe already at the destination is replaced.
+ */
+export function moveKeyframes(p: Project, clipId: string, targets: Target[] | undefined, from: number, to: number): Project {
+  if (from === to) return p;
+  const move = (a: Animated): Animated => {
+    const moved = a.keys.find((k) => k.f === from);
+    if (!moved) return a;
+    const rest = a.keys.filter((k) => k.f !== from && k.f !== to);
+    return { ...a, keys: [...rest, { ...moved, f: to }].sort((x, y) => x.f - y.f) };
+  };
+  if (targets) return targets.reduce((acc, t) => updateAnimated(acc, clipId, t, move), p);
+  return updateClip(p, clipId, (c) => ({
+    ...c,
+    transform: Object.fromEntries(Object.entries(c.transform).map(([k, a]) => [k, move(a)])) as Clip['transform'],
+    effects: c.effects.map((e) => ({ ...e, params: Object.fromEntries(Object.entries(e.params).map(([k, a]) => [k, move(a)])) })),
+  }));
 }

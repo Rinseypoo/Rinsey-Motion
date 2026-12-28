@@ -169,7 +169,7 @@ class AudioMixer(private val context: Context) {
       extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
     } ?: -1
 
-  private fun hasAudio(uri: String): Boolean {
+  fun hasAudio(uri: String): Boolean {
     val extractor = open(uri)
     try {
       return audioTrack(extractor) >= 0

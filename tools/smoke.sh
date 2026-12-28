@@ -207,6 +207,64 @@ if open 'Smoke nulls'; then
   fi
 fi
 
+# Aura and wipes, each setting's own keyframes, holding one to move it, and zooming.
+home
+if open 'Smoke aura'; then
+  shot 31-aura-wipes
+  tap 'Play' && sleep 2 && shot 32-aura-playing
+  if at=$(find_at 'Pause'); then adb shell input tap $at; sleep 3; fi
+  if tap 'Clip clover.png'; then
+    shot 33-all-keyframes
+    tap 'Move & Transform' && tap 'Scale' && shot 34-scale-keyframes
+    if at=$(find_at 'Keyframe 30'); then
+      read -r x y <<< "$at"
+      adb shell input draganddrop $x $y $((x + 90)) $y 1500
+      sleep 4
+      shot 35-keyframe-moved
+      if find_at 'Keyframe 30' >/dev/null; then
+        echo 'Holding and dragging did not move the keyframe'
+        failed=1
+      fi
+    else
+      failed=1
+      shot missing-Keyframe-30
+    fi
+    tap 'Move' && shot 36-move-keyframes
+    tap 'Back to clip tools'
+    tap 'Zoom in' && tap 'Zoom in' && shot 37-zoomed
+    tap 'Effects' && shot 38-aura-settings
+  fi
+fi
+
+# A video's sound taken out onto its own layer.
+home
+if open 'Smoke video' && tap 'Clip clip.mp4'; then
+  if tap 'Extract audio'; then
+    sleep 4
+    shot 39-audio
+    if ! find_at 'Clip Audio 1' >/dev/null; then
+      echo 'Extract audio did not add an audio layer'
+      failed=1
+    fi
+  fi
+fi
+
+# Depth on a null.
+home
+if open 'Smoke nulls' && tap 'Clip Null 1'; then
+  if tap 'Move & Transform'; then
+    shot 40-z-before
+    if at=$(find_at 'Z'); then
+      read -r _ y <<< "$at"
+      adb shell input swipe 450 $y 750 $y 600
+      sleep 4
+      shot 41-z-nearer
+    else
+      failed=1
+    fi
+  fi
+fi
+
 adb logcat -d > shots/logcat.txt
 grep -nE 'FATAL EXCEPTION|ReactNativeJS|AndroidRuntime: ' shots/logcat.txt | head -80
 if grep -q 'FATAL EXCEPTION' shots/logcat.txt; then failed=1; fi

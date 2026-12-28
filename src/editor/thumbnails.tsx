@@ -22,6 +22,9 @@ const SHOW: Record<string, Record<string, number>> = {
   border: { width: 6 },
   shadow: { reach: 9 },
   pixelate: { block: 6 },
+  aura: { reach: 9, crack: 0 },
+  wipe: { amount: 45, angle: 25 },
+  radialwipe: { amount: 30 },
 };
 
 function sample(def: EffectDef): Clip {

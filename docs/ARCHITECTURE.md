@@ -45,8 +45,17 @@ so effects apply to their own layer only. The Android mixer adds the layers' sou
 `core/render.ts` turns a clip and a frame number into a transform, a list of shader
 passes and a blur amount. Keyframes and the motion effects are worked out there.
 `editor/Preview.tsx` draws that with Skia: one SkSL shader per effect, nested so each
-reads the one before. Tiles always applies first, to the picture itself, so the clip's
-position and scale move the repeating pattern. Gaussian blur is applied last.
+reads the one before. Tiles and the wipes always apply first, to the picture itself, so the
+clip's position and scale move the result. Gaussian blur is applied last.
+
+Z is a single perspective scale about the middle of the screen, `100 / (100 - z)`, added up
+over a layer's nulls and groups. It does not reorder layers.
+
+Aura finds the silhouette by sampling rings around each pixel, so it needs a cut-out picture or
+a dark background. It does not separate a person from a busy background.
+
+An audio layer is a clip of kind `audio` that points at a video file. Export mixes it like any
+other sound; the preview plays up to two through their own decoders.
 
 Each effect is one entry in `core/effects.ts` (settings plus shader). The settings
 panel is generated from it.
