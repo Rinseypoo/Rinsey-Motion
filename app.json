@@ -2,10 +2,10 @@
   "expo": {
     "name": "Rinse Motion",
     "slug": "rinse-motion",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "android": { "package": "com.rinsemotion.editor", "versionCode": 5 },
+    "android": { "package": "com.rinsemotion.editor", "versionCode": 6 },
     "ios": { "bundleIdentifier": "com.rinsemotion.editor", "supportsTablet": true },
     "plugins": [
       "./plugins/no-gwp-asan",

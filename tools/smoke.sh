@@ -152,6 +152,22 @@ if open 'Smoke export'; then
   else
     failed=1
   fi
+  # Tapping empty timeline space, left of 0s, lets go of the clip and hides the tool box.
+  if at=$(find_at '0s'); then
+    read -r x y <<< "$at"
+    adb shell input tap $((x - 100)) $((y + 100))
+    sleep 2
+    shot 21-deselected
+    if find_at 'Arrange' >/dev/null; then
+      echo 'The tool box is still showing after tapping off the clip'
+      failed=1
+    fi
+    tap 'Add to timeline' && sleep 2 && shot 22-add-menu
+    if ! find_at 'Overlay' >/dev/null; then
+      echo 'The add button did not open its choices'
+      failed=1
+    fi
+  fi
 fi
 
 adb logcat -d > shots/logcat.txt

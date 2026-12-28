@@ -21,7 +21,7 @@ import { PanelProps } from './panel';
 import { PresetsPanel } from './PresetsPanel';
 import { Preview } from './Preview';
 import { MODE_PROPS, Mode, TransformPanel } from './TransformPanel';
-import { Timeline } from './Timeline';
+import { Timeline, TIMELINE_HEIGHT } from './Timeline';
 
 const MIN_ZOOM = 8;
 const MAX_ZOOM = 240;
@@ -52,6 +52,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const [renaming, setRenaming] = useState(false);
   const [libraryAssets, setLibraryAssets] = useState<Asset[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [status, setStatus] = useState<{ error: string | null; saved: boolean }>({ error: null, saved: true });
   const [saver] = useState(() => new Autosaver(projects, initial, (error, saved) => setStatus({ error, saved })));
 
@@ -147,6 +148,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   // Tapping a clip brings the playhead onto it, so what you see is what you are editing.
   const select = (id: string | null) => {
     if (panel) closePanel();
+    setAdding(false);
     setSelected(id);
     setOpenEffect(null);
     setFocus(null);
@@ -233,6 +235,37 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     setBusy(false);
   };
 
+  // Shown over the timeline when no clip is selected.
+  const addButton = () => {
+    const item = (icon: IconName, label: string, onPress: () => void) => (
+      <Pressable
+        style={s.addItem}
+        onPress={() => {
+          setAdding(false);
+          onPress();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={label}>
+        <Icon name={icon} size={20} />
+        <Text style={{ color: color.text, fontSize: 13 }}>{label}</Text>
+      </Pressable>
+    );
+    return (
+      <View style={s.add} pointerEvents="box-none">
+        {adding && !busy && (
+          <>
+            {item('media', 'Add clip', () => addFromDevice())}
+            {item('layers', 'Overlay', () => addFromDevice(true))}
+            {item('library', 'Library', openLibrary)}
+          </>
+        )}
+        <Pressable style={s.fab} disabled={busy} onPress={() => setAdding(!adding)} accessibilityRole="button" accessibilityLabel="Add to timeline">
+          {busy ? <ActivityIndicator color={color.text} /> : <Icon name={adding ? 'close' : 'plus'} size={28} />}
+        </Pressable>
+      </View>
+    );
+  };
+
   const openLibrary = () => {
     try {
       setLibraryAssets(library.list());
@@ -269,12 +302,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         <View style={s.empty}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Add clip', () => addFromDevice())}
-            {!busy && placed.length > 0 && arrange('layers', 'Overlay', () => addFromDevice(true))}
             {arrange('library', 'Library', openLibrary)}
           </View>
-          {placed.length > 0 && (
-            <Text style={{ color: color.dim, textAlign: 'center' }}>Tap a layer for its tools. Hold and drag to move it.</Text>
-          )}
         </View>
       );
     }
@@ -397,23 +426,25 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         {T.formatTime(frame, project.fps)} / {T.formatTime(T.totalFrames(project), project.fps)}
       </Text>
 
-      <Timeline
-        project={project}
-        frame={frame}
-        pxPerSecond={zoom}
-        selectedId={selectedId}
-        onSelect={select}
-        onScrub={setFrame}
-        onScrubStart={() => setPlaying(false)}
-        onTrim={(id, edge, delta) => apply((p) => (edge === 'start' ? T.trimStart : T.trimEnd)(p, id, delta))}
-        onArrange={(id, start, layer) => {
-          if (panel) closePanel();
-          setSelected(id);
-          apply((p) => T.moveClip(T.setStart(p, id, start), id, layer));
-        }}
-      />
-
-      <View style={s.box}>{toolBox()}</View>
+      {/* One height whether or not the tool box shows, so the picture above never changes size. */}
+      <View style={s.lower}>
+        <Timeline
+          project={project}
+          frame={frame}
+          pxPerSecond={zoom}
+          selectedId={selectedId}
+          onSelect={select}
+          onScrub={setFrame}
+          onScrubStart={() => setPlaying(false)}
+          onTrim={(id, edge, delta) => apply((p) => (edge === 'start' ? T.trimStart : T.trimEnd)(p, id, delta))}
+          onArrange={(id, start, layer) => {
+            if (panel) closePanel();
+            setSelected(id);
+            apply((p) => T.moveClip(T.setStart(p, id, start), id, layer));
+          }}
+        />
+        {selected || !placed.length ? <View style={s.box}>{toolBox()}</View> : addButton()}
+      </View>
 
       {browsing && selected && (
         <EffectBrowser
@@ -458,11 +489,17 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   );
 }
 
+const BOX_HEIGHT = 264;
+
 const s = StyleSheet.create({
   transport: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
   time: { color: color.text, textAlign: 'center', fontSize: 12, fontVariant: ['tabular-nums'], paddingBottom: 2 },
   error: { color: color.danger, paddingHorizontal: 16, fontSize: 12 },
-  box: { height: 264, backgroundColor: '#1B1E2C' },
+  lower: { height: TIMELINE_HEIGHT + BOX_HEIGHT },
+  box: { height: BOX_HEIGHT, backgroundColor: '#1B1E2C' },
+  add: { position: 'absolute', right: 14, bottom: 12, alignItems: 'flex-end', gap: 8 },
+  addItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 140, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.s, backgroundColor: '#272B3D' },
+  fab: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 8 },
   column: { width: 48, borderRightWidth: 1, borderRightColor: color.bg, alignItems: 'center', justifyContent: 'space-evenly' },
   side: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
