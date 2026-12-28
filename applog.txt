@@ -1,0 +1,711 @@
+Project Log:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/applog.txt
+**************************
+[22:57:26]App Started:DeviceModel:samsung SM-A235F|OS:Android OS 14 / API-34 (UP1A.231005.007/A235FXXU9EXL2)|SysMem:5578|GPUMem:5834|GraphicsDevice:Adreno (TM) 610|ShaderLevel:50
+DeviceStr:5d63360bfabb1b278d1a5396eb7dc507(Prop)
+
+[22:57:26]Universal(Prop)
+
+[22:57:29]New Project(Home)
+
+[22:57:29]start saving project:Untitled(Home)
+
+[22:57:30]finished saving project, time cost:0.55
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Home)
+
+[22:57:32]Project Setting Changed:_fps(Prop)
+
+[22:57:32][OP]OPParamModify:Root/Project Settings/FPS(Prop)
+
+[22:57:36]Project Setting Changed:_preview_resolution(Prop)
+
+[22:57:36][OP]OPParamModify:Root/Project Settings/Preview Resolution(Prop)
+
+[22:57:39][OP]OPNewMedia:Image(Prop)
+
+[22:57:39]start saving project:Untitled(Prop)
+
+[22:57:39]finished saving project, time cost:0.26
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[22:57:48][OP]OPNewMedia:Video(Prop)
+
+[22:57:48]start saving project:Untitled(Prop)
+
+[22:57:48]finished saving project, time cost:0.22
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[22:57:52]Video Asset Loaded:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/Medias/picked1000086432.mp4 Width720 Height800 Duration36.43211 Rotation0(Prop)
+
+[22:57:52]Audio Asset Loaded:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/Medias/picked1000086432.mp4 Size:12mb(Prop)
+
+[22:57:52]Project Setting Changed:_resolution_preset(Prop)
+
+[22:57:52]Project Setting Changed:_resolution_width(Prop)
+
+[22:57:52]Project Setting Changed:_resolution_height(Prop)
+
+[22:58:12][OP]OPSplitNode:Root/Video:0.5028306(Prop)
+
+[22:58:20][OP]OPDeleteNode:Root/Video(Prop)
+
+[22:58:23][OP]OPTimeLineModify:Root/Video(Prop)
+
+[22:59:17][OP]OPSplitNode:Root/Video:0.4953558(Prop)
+
+[22:59:32][OP]OPSplitNode:Root/Video:0.4997313(Prop)
+
+[22:59:46][OP]OPNewProp:Root/Video:_NewProp/_Mask/_ShapeMask(Prop)
+
+[22:59:49][OP]OPParamModify:Root/Video/Shape Mask/Shape Type(Prop)
+
+[22:59:50][OP]OPParamModify:Root/Video/Shape Mask/Size(Prop)
+
+[22:59:58]Destroying Node in OPDeleteNode:Video(Prop)
+
+[23:00:12][OP]OPMoveProp:Root/Video:0->2(Prop)
+
+[23:00:15][OP]OPParamModify:Root/Video/Transform/Scale(Prop)
+
+[23:00:26]start saving project:Untitled(Prop)
+
+[23:00:27]finished saving project, time cost:0.91
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[23:04:43]start saving project:Untitled(Prop)
+
+[23:04:44]finished saving project, time cost:0.90
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[23:13:46][OP]OPNewNode:_NewNode/_Text2(Prop)
+
+[23:13:50]start saving project:Untitled(Prop)
+
+[23:13:51]finished saving project, time cost:0.89
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[23:15:39][OP]OPParamModify:Root/Text/Text/Font(Prop)
+
+[23:15:41][OP]OPParamModify:Root/Text/Text/Font Size(Prop)
+
+[23:15:44][OP]OPParamModify:Root/Text/Text/Text(Prop)
+
+[23:15:45]Destroying Node in OPDeleteNode:Video(Prop)
+
+[23:15:53][OP]OPParamModify:Root/Text/Transform/Position(Prop)
+
+[23:15:55][OP]OPParamModify:Root/Text/Transform/Scale(Prop)
+
+[23:15:58][OP]OPParamModify:Root/Text/Text/Spacing(Prop)
+
+[23:16:07][OP]OPDeleteNode:Root/Text(Prop)
+
+[23:16:10][OP]OPNewNode:_NewNode/_Text3D(Prop)
+
+[23:16:14][OP]OPParamModify:Root/Text 3D/Text 3D/Font(Prop)
+
+[23:16:15][OP]OPParamModify:Root/Text 3D/Text 3D/Text(Prop)
+
+[23:16:17]Destroying Node in OPDeleteNode:Text(Prop)
+
+[23:16:25][OP]OPParamModify:Root/Text 3D/Text 3D/Spacing(Prop)
+
+[23:16:37][OP]OPParamModify:Root/Text 3D/Transform/Position(Prop)
+
+[23:16:43][OP]OPParamModify:Root/Text 3D/Text 3D/Depth(Prop)
+
+[23:16:46][Undo]OPParamModify:Root/Text 3D/Text 3D/Depth(Prop)
+
+[23:16:48][OP]OPParamModify:Root/Text 3D/Text 3D/Size(Prop)
+
+[23:17:05][OP]OPParamModify:Root/Video/Transform/Scale(Prop)
+
+[23:18:15][Undo]OPParamModify:Root/Text 3D/Transform/Position(Prop)
+
+[23:18:21][OP]OPParamModify:Root/Text 3D/Transform/Scale(Prop)
+
+[23:18:23][Undo]OPParamModify:Root/Text 3D/Transform/Scale(Prop)
+
+[23:18:51][OP]OPParamModify:Root/Text 3D/Transform/Rotation(Prop)
+
+[23:18:52][Undo]OPParamModify:Root/Text 3D/Transform/Rotation(Prop)
+
+[23:19:27][OP]OPParamModify:Root/Text 3D/Text 3D/Layout(Prop)
+
+[23:19:31][Undo]OPParamModify:Root/Text 3D/Text 3D/Layout(Prop)
+
+[23:19:37][OP]OPParamModify:Root/Text 3D/Text 3D/Type(Prop)
+
+[23:19:48][OP]OPParamModify:Root/Text 3D/Text 3D/Matcap Texture(Prop)
+
+[23:19:54][OP]OPParamModify:Root/Text 3D/Text 3D/Light Direction(Prop)
+
+[23:19:58][Undo]OPParamModify:Root/Text 3D/Text 3D/Light Direction(Prop)
+
+[23:20:04][OP]OPParamModify:Root/Text 3D/Text 3D/Reflection(Prop)
+
+[23:20:06][Undo]OPParamModify:Root/Text 3D/Text 3D/Reflection(Prop)
+
+[23:21:02][OP]OPParamModify:Root/Text 3D/Text 3D/Color(Prop)
+
+[23:21:28][OP]OPParamModify:Root/Text 3D/Text 3D/Style(Prop)
+
+[23:21:30][OP]OPParamModify:Root/Text 3D/Text 3D/Bevel(Prop)
+
+[23:21:46][OP]OPParamModify:Root/Text 3D/Text 3D/Radius(Prop)
+
+[23:21:48][Undo]OPParamModify:Root/Text 3D/Text 3D/Radius(Prop)
+
+[23:21:51][OP]OPParamModify:Root/Text 3D/Text 3D/Enable(Prop)
+
+[23:22:12][OP]OPParamModify:Root/Text 3D/Text 3D/Face Color(Prop)
+
+[23:22:18][OP]OPParamModify:Root/Text 3D/Text 3D/Side Color(Prop)
+
+[23:24:27][Undo]OPParamModify:Root/Text 3D/Text 3D/Bevel(Prop)
+
+[23:26:23][OP]OPNewNode:_NewNode/_Group(Prop)
+
+[23:26:28][OP]OPChangeHierarchy:(Prop)
+
+[23:26:33][OP]OPNewProp:Root/Group:_NewProp/_AssetStore/_Shine/_Glow(Prop)
+
+[23:26:52][OP]OPNewProp:Root/Group:_NewProp/_Effect/_Blend(Prop)
+
+[23:26:55][OP]OPParamModify:Root/Group/Blending & Opacity/Blend Mode(Prop)
+
+[23:27:05][OP]OPDeleteProp:Root/Group:Blending & Opacity(Prop)
+
+[23:27:15][OP]OPNewProp:Root/Group:_NewProp/_ColorCorrection/_Other/_Lut(Prop)
+
+[23:27:20][OP]OPParamModify:Root/Group/Filters/Filter(Prop)
+
+[23:28:16]start saving project:Untitled(Prop)
+
+[23:28:17]finished saving project, time cost:0.94
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+[23:28:26][OP]OPParamModify:Root/Group/Filters/Blending(Prop)
+
+[23:29:16][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Face Color(Prop)
+
+[23:29:20][Undo]OPParamModify:Root/Group/Text 3D/Text 3D/Face Color(Prop)
+
+[23:30:25][OP]OPNewProp:Root/Group:_NewProp/_ColorCorrection/_ColorGrading(Prop)
+
+[23:30:33][OP]OPParamModify:Root/Group/Color Grading/Curve Points(Prop)
+
+[23:30:34][OP]OPParamModify:Root/Group/Color Grading/point1(Prop)
+
+[23:31:06][OP]OPMoveProp:Root/Group:1->5(Prop)
+
+[23:31:08][OP]OPParamModify:Root/Group/Glow/Threshold(Prop)
+
+[23:31:17][OP]OPDeleteNode:Root/Video(Prop)
+
+[23:31:23][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Text(Prop)
+
+[23:31:35]finished saving project, time cost:1.21
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+**************************
+[13:39:25]App Started:DeviceModel:samsung SM-A235F|OS:Android OS 14 / API-34 (UP1A.231005.007/A235FXXU9EXL2)|SysMem:5578|GPUMem:5834|GraphicsDevice:Adreno (TM) 610|ShaderLevel:50
+DeviceStr:5d63360bfabb1b278d1a5396eb7dc507(Prop)
+
+[13:39:25]Universal(Prop)
+
+[13:39:28]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/Untitled.nv(Home)
+
+[13:40:06][OP]OPDeleteProp:Root/Group:Filters(Prop)
+
+[13:40:10][OP]OPMoveProp:Root/Group:4->1(Prop)
+
+[13:40:12][Undo]OPMoveProp:Root/Group:4->1(Prop)
+
+[13:40:27][OP]OPParamModify:Root/Group/Filters/Blending(Prop)
+
+[13:40:40][OP]OPParamModify:Root/Group/Filters/Filter(Prop)
+
+[13:41:53][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Face Color(Prop)
+
+[13:41:56][Undo]OPParamModify:Root/Group/Text 3D/Text 3D/Face Color(Prop)
+
+[13:41:57][Redo]OPParamModify:Root/Group/Text 3D/Text 3D/Face Color(Prop)
+
+[13:42:04][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Depth(Prop)
+
+[13:42:19][OP]OPDeleteProp:Root/Group:Color Grading(Prop)
+
+[13:42:35][OP]OPNewProp:Root/Group:_NewProp/_ColorCorrection/_BasicCorrection(Prop)
+
+[13:42:37][OP]OPParamModify:Root/Group/Basic Correction/Saturation(Prop)
+
+[13:42:50][OP]OPMoveProp:Root/Group:4->3(Prop)
+
+[13:43:01][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Size(Prop)
+
+[13:43:05][OP]OPParamModify:Root/Group/Text 3D/Transform/Position(Prop)
+
+[13:43:15][OP]OPParamModify:Root/Group/Glow/Threshold(Prop)
+
+[13:43:18][Undo]OPParamModify:Root/Group/Glow/Threshold(Prop)
+
+[13:43:50][OP]OPNewProp:Root/Group/Text 3D:_NewProp/_TextEffect/_TextAnimation(Prop)
+
+[13:43:55][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Spacing(Prop)
+
+[13:44:03][Undo]OPParamModify:Root/Group/Text 3D/Text Animation/Spacing(Prop)
+
+[13:44:04][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Evolution(Prop)
+
+[13:44:15][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Type(Prop)
+
+[13:44:19][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Axis(Prop)
+
+[13:44:34]start saving project:Untitled(Prop)
+
+[13:44:37]finished saving project, time cost:2.53
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[13:50:34]start saving project:Untitled(Prop)
+
+[13:50:36]finished saving project, time cost:2.08
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[13:52:44][OP]OPTimeLineModify:Root/Group/Text 3D(Prop)
+
+[13:53:02][OP]OPDeleteProp:Root/Group/Text 3D:Text Animation(Prop)
+
+[13:53:10][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Spacing(Prop)
+
+[13:53:44][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Spacing(Curve)
+
+[13:55:43][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Enable(Prop)
+
+[13:55:46][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Radius(Prop)
+
+[13:55:49][Undo]OPParamModify:Root/Group/Text 3D/Text 3D/Radius(Prop)
+
+[13:56:10][OP]OPParamModify:Root/Group/Text 3D/Text 3D/End Angle(Prop)
+
+[13:56:19][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Start Angle(Prop)
+
+[13:57:05][OP]OPNewProp:Root/Group/Text 3D:_NewProp/_AssetStore/_Displacement/_Circulate(Prop)
+
+[13:57:07][OP]OPParamModify:Root/Group/Text 3D/Circulate/Scale(Prop)
+
+[13:57:09][OP]OPDeleteProp:Root/Group/Text 3D:Circulate(Prop)
+
+[13:57:18][-----Error Received-----](Prop)
+
+[13:57:18]NullReferenceException: Object reference not set to an instance of an object.(Prop)
+
+[13:57:18]UnityEngine.UI.InputField.LateUpdate () (at <00000000000000000000000000000000>:0)
+(Prop)
+
+[13:57:18][------------------------](Prop)
+
+[13:57:25][OP]OPNewProp:Root/Group/Text 3D:_NewProp/_TextEffect/_TextAnimation(Prop)
+
+[13:57:33]start saving project:Untitled(Prop)
+
+[13:57:35]finished saving project, time cost:1.78
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[13:58:01][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Evolution(Prop)
+
+[13:58:05][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Spacing(Prop)
+
+[13:58:14][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Type(Prop)
+
+[13:58:16][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Start Rot(Prop)
+
+[13:58:22][Undo]OPParamModify:Root/Group/Text 3D/Text Animation/Evolution(Prop)
+
+[13:58:32][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Randomize(Prop)
+
+[13:59:08][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Wiggle(Prop)
+
+[13:59:17][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Frequency(Prop)
+
+[13:59:20][Undo]OPParamModify:Root/Group/Text 3D/Text Animation/Frequency(Prop)
+
+[13:59:25][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Phase(Prop)
+
+[13:59:28][Undo]OPParamModify:Root/Group/Text 3D/Text Animation/Phase(Prop)
+
+[13:59:36][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Amplitude(Prop)
+
+[14:00:18][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Phase(Curve)
+
+[14:00:42][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Phase(Wiggle)
+
+[14:00:46][Undo]OPParamModify:Root/Group/Text 3D/Text Animation/Phase(Wiggle)
+
+[14:01:58][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Spacing(Prop)
+
+[14:02:45]start saving project:Untitled(Prop)
+
+[14:02:46]finished saving project, time cost:0.99
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+[14:03:32][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Start Pos(Prop)
+
+[14:03:34][Undo]OPParamModify:Root/Group/Text 3D/Text Animation/Start Pos(Prop)
+
+[14:03:48][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Axis(Prop)
+
+[14:04:46][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Animation List(Prop)
+
+[14:05:19][OP]OPParamModify:Root/Group/Text 3D/Transform/Rotation(Prop)
+
+[14:05:21][Undo]OPParamModify:Root/Group/Text 3D/Transform/Rotation(Prop)
+
+[14:05:41]finished saving project, time cost:1.74
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[14:08:06]start saving project:Untitled(Prop)
+
+[14:08:09]finished saving project, time cost:2.19
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[14:10:28][OP]OPParamModify:Root/Group/Text 3D/Transform/Rotation(Prop)
+
+[14:11:22][OP]OPTimeLineModify:Root/Group/Text 3D(Prop)
+
+[14:11:35][OP]OPParamModify:Root/Group/Text 3D/Transform/Position(Prop)
+
+[14:11:57][OP]OPParamModify:Root/Group/Text 3D/Transform/Position(Curve)
+
+[14:12:01][OP]OPParamModify:Root/Group/Text 3D/Transform/Rotation(Curve)
+
+[14:14:43][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Spacing(Curve)
+
+[14:15:52]start saving project:Untitled(Prop)
+
+[14:15:54]finished saving project, time cost:2.16
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[14:16:48][OP]OPNewMedia:Video(Prop)
+
+[14:16:48]start saving project:Untitled(Prop)
+
+[14:16:49]finished saving project, time cost:0.94
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[14:16:51]Video Asset Loaded:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/Medias/picked1000086482.mp4 Width1080 Height1080 Duration1.483333 Rotation0(Prop)
+
+[14:16:52]Audio Asset Loaded:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/Medias/picked1000086482.mp4 Size:0mb(Prop)
+
+[14:17:03][OP]OPChangeHierarchy:(Prop)
+
+[14:17:26][OP]OPParamModify:Root/Group/Transform/Position(Prop)
+
+[14:17:31][Undo]OPParamModify:Root/Group/Transform/Position(Prop)
+
+[14:17:47][OP]OPParamModify:Root/Group/Text 3D/Transform/Position(Prop)
+
+[14:17:48][Undo]OPParamModify:Root/Group/Text 3D/Transform/Position(Prop)
+
+[14:18:40][OP]OPParamModify:Root/Group/Text 3D/Transform/Position(Curve)
+
+[14:19:04][OP]OPParamModify:Root/Group/Text 3D/Transform/Rotation(Curve)
+
+[14:19:40][OP]OPDeleteProp:Root/Video:Audio(Prop)
+
+[14:20:01][OP]OPParamModify:Root/Group/Text 3D/Transform/Pivot(Prop)
+
+[14:20:05][Undo]OPParamModify:Root/Group/Text 3D/Transform/Pivot(Prop)
+
+[14:21:41][OP]OPParamModify:Root/Group/Text 3D/Transform/Scale(Prop)
+
+[14:21:43][Undo]OPParamModify:Root/Group/Text 3D/Transform/Scale(Prop)
+
+[14:21:55][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Size(Prop)
+
+[14:22:31][Undo]OPParamModify:Root/Group/Text 3D/Text 3D/Size(Prop)
+
+[14:22:49][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Size(Curve)
+
+[14:23:18][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Spacing(Prop)
+
+[14:24:27]start saving project:Untitled(Prop)
+
+[14:24:28]finished saving project, time cost:1.11
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+[14:25:23][OP]OPDeleteNode:Root/Video(Prop)
+
+[14:25:51][OP]OPParamModify:Root/Group/Glow/Threshold(Prop)
+
+[14:26:01][OP]OPNewProp:Root/Group:_NewProp/_AssetStore/_Shine/_Rays2(Prop)
+
+[14:26:06][OP]OPParamModify:Root/Group/Rays/Amount(Prop)
+
+[14:26:19]Project Setting Changed:_preview_resolution(Prop)
+
+[14:26:19][OP]OPParamModify:Root/Project Settings/Preview Resolution(Prop)
+
+[14:26:24]Project Setting Changed:_resolution_preset(Prop)
+
+[14:26:24][OP]OPParamModify:Root/Project Settings/Ratio(Prop)
+
+[14:26:39][OP]OPParamModify:Root/Group/Rays/Threshold(Prop)
+
+[14:26:52][OP]OPParamModify:Root/Group/Rays/Length(Prop)
+
+[14:27:14]finished saving project, time cost:1.86
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+**************************
+[14:27:58]Destroying Node in OPDeleteNode:Video(Prop)
+
+[14:27:58][OP]OPParamModify:Root/Group/Rays/Length(Prop)
+
+[14:28:02][OP]OPParamModify:Root/Group/Rays/Amount(Prop)
+
+[14:28:11][OP]OPParamModify:Root/Group/Rays/Brightness(Prop)
+
+[14:28:21]Project Setting Changed:_preview_resolution(Prop)
+
+[14:28:21][OP]OPParamModify:Root/Project Settings/Preview Resolution(Prop)
+
+[14:31:20][OP]OPParamModify:Root/Group/Text 3D/Transform/Rotation(Prop)
+
+[14:31:55][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Spacing(Curve)
+
+[14:33:11][OP]OPParamModify:Root/Group/Glow/Threshold(Prop)
+
+[14:33:28]Project Setting Changed:_export_resolution_preset(Export)
+
+[14:33:34]start saving project:Untitled(Export)
+
+[14:33:35]finished saving project, time cost:0.96
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Export)
+
+**************************
+[09:52:14]App Started:DeviceModel:samsung SM-A235F|OS:Android OS 14 / API-34 (UP1A.231005.007/A235FXXU9EXL2)|SysMem:5578|GPUMem:5834|GraphicsDevice:Adreno (TM) 610|ShaderLevel:50
+DeviceStr:5d63360bfabb1b278d1a5396eb7dc507(Prop)
+
+[09:52:14]Universal(Prop)
+
+[09:52:21]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/Untitled.nv(Home)
+
+[09:52:41][-----Error Received-----](Prop)
+
+[09:52:41]NullReferenceException: Object reference not set to an instance of an object.(Prop)
+
+[09:52:41]UnityEngine.UI.InputField.LateUpdate () (at <00000000000000000000000000000000>:0)
+(Prop)
+
+[09:52:41][------------------------](Prop)
+
+[09:52:47][OP]OPNewProp:Root/Group:_NewProp/_AssetStore/_Stylize/_FillColor(Prop)
+
+[09:52:54]start saving project:Untitled(Export)
+
+[09:52:55]finished saving project, time cost:0.96
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Export)
+
+**************************
+[00:00:20]App Started:DeviceModel:samsung SM-A235F|OS:Android OS 14 / API-34 (UP1A.231005.007/A235FXXU9EXL2)|SysMem:5578|GPUMem:5834|GraphicsDevice:Adreno (TM) 610|ShaderLevel:50
+DeviceStr:5d63360bfabb1b278d1a5396eb7dc507(Prop)
+
+[00:00:20]Universal(Prop)
+
+[00:00:25]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/Untitled.nv(Home)
+
+[00:00:41][OP]OPDeleteProp:Root/Group:Fill Color(Prop)
+
+**************************
+[20:19:53]start saving project:Untitled(Prop)
+
+[20:19:54]finished saving project, time cost:0.89
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/4d657777-3f2c-4b6f-812b-f4cc865bb579(Prop)
+
+[20:19:57]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[20:21:02]start saving project:Untitled(Prop)
+
+[20:21:02]finished saving project, time cost:0.94
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/4d657777-3f2c-4b6f-812b-f4cc865bb579(Prop)
+
+[20:21:05]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[20:22:41]start saving project:Untitled(Prop)
+
+[20:22:42]finished saving project, time cost:0.90
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/4d657777-3f2c-4b6f-812b-f4cc865bb579(Prop)
+
+[20:22:48]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[20:23:40]start saving project:Untitled(Prop)
+
+[20:23:41]finished saving project, time cost:0.95
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/4d657777-3f2c-4b6f-812b-f4cc865bb579(Prop)
+
+[20:23:43]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[20:27:39]start saving project:Untitled(Prop)
+
+[20:27:40]finished saving project, time cost:1.06
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/4d657777-3f2c-4b6f-812b-f4cc865bb579(Prop)
+
+[20:27:42]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[20:28:42]start saving project:Untitled(Prop)
+
+[20:28:43]finished saving project, time cost:1.05
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/4d657777-3f2c-4b6f-812b-f4cc865bb579(Prop)
+
+[20:28:47]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[20:30:59]start saving project:Untitled(Prop)
+
+[20:31:00]finished saving project, time cost:0.81
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/4d657777-3f2c-4b6f-812b-f4cc865bb579(Prop)
+
+[20:31:00]Destroying Node in OPDeleteNode:Group(Prop)
+
+[20:31:05]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[20:36:42]start saving project:3D Text(Prop)
+
+[20:36:43]finished saving project, time cost:0.90
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/d2f395fe-af54-4208-b4be-47aca07f1152(Prop)
+
+[20:36:45]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[21:30:58]start saving project:Thumbnail(Prop)
+
+[21:31:09]finished saving project, time cost:11.31
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/d6636a84-3f40-4055-b0e5-c9a03f89e9d6(Prop)
+
+[21:31:18]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[08:34:37]start saving project:3D Text(Prop)
+
+[08:34:38]finished saving project, time cost:1.16
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/d2f395fe-af54-4208-b4be-47aca07f1152(Prop)
+
+[08:34:42]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[08:34:54]start saving project:3D Text(Prop)
+
+[08:34:55]finished saving project, time cost:0.97
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954(Prop)
+
+[08:34:57]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/a4a1ac4a-f987-4f24-9a94-4873a23fe954/3D Text.nv(Home)
+
+**************************
+[17:34:17]App Started:DeviceModel:SHARP SHV44|OS:Android OS 11 / API-30 (SC170/03.00.05)|SysMem:5492|GPUMem:5748|GraphicsDevice:Adreno (TM) 640|ShaderLevel:50
+DeviceStr:310f143eabc367d81a4645630956c7ae(Prop)
+
+[17:34:17]Universal(Prop)
+
+[17:34:34]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/56fd80d5-e3c8-4302-8d1f-782cffe7d827/3D Text.nv(Home)
+
+**************************
+[20:32:37]App Started:DeviceModel:SHARP SHV44|OS:Android OS 11 / API-30 (SC170/03.00.05)|SysMem:5492|GPUMem:5748|GraphicsDevice:Adreno (TM) 640|ShaderLevel:50
+DeviceStr:310f143eabc367d81a4645630956c7ae(Prop)
+
+[20:32:37]Universal(Prop)
+
+[20:32:40]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/56fd80d5-e3c8-4302-8d1f-782cffe7d827/3D Text.nv(Home)
+
+[20:33:01][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Text(Prop)
+
+[20:33:13][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Font(Prop)
+
+[20:33:34][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Face Color(Prop)
+
+[20:33:46][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Matcap Texture(Prop)
+
+[20:34:05][OP]OPDeleteNode:Root/Group(Prop)
+
+[20:34:09][Undo]OPDeleteNode:Root/Group(Prop)
+
+[20:34:28][OP]OPParamModify:Root/Group/Glow/Glow Color(Prop)
+
+[20:34:50][OP]OPParamModify:Root/Group/Basic Correction/Saturation(Prop)
+
+[20:34:55][OP]OPParamModify:Root/Group/Basic Correction/Sharpen(Prop)
+
+[20:35:24][OP]OPParamModify:Root/Group/Text 3D/Transform/Rotation(Prop)
+
+[20:35:50][OP]OPParamModify:Root/Group/Text 3D/Text 3D/Size(Prop)
+
+[20:36:26][OP]OPParamModify:Root/Group/Text 3D/Text Animation/Animation List(Prop)
+
+[20:36:37][Undo]OPParamModify:Root/Group/Text 3D/Text Animation/Animation List(Prop)
+
+**************************
+[20:41:12]App Started:DeviceModel:SHARP SHV44|OS:Android OS 11 / API-30 (SC170/03.00.05)|SysMem:5492|GPUMem:5748|GraphicsDevice:Adreno (TM) 640|ShaderLevel:50
+DeviceStr:310f143eabc367d81a4645630956c7ae(Prop)
+
+[20:41:12]Universal(Prop)
+
+[20:41:19]Load Project:/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/56fd80d5-e3c8-4302-8d1f-782cffe7d827/6K SPECIAL 3D TEXT EFFECT .nv(Home)
+
+[20:42:07][OP]OPTimeLineModify:Root/Group/6k Special 3d text effect (Prop)
+
+[20:42:17]start saving project:6K SPECIAL 3D TEXT EFFECT (Export)
+
+[20:42:18]finished saving project, time cost:0.81
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/56fd80d5-e3c8-4302-8d1f-782cffe7d827(Export)
+
+**************************
+[20:42:58][export finished](Export)
+
+[20:43:22][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Font(Prop)
+
+[20:43:52][OP]OPTimeLineModify:Root/Group/6k Special 3d text effect (Prop)
+
+[20:44:09][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Type(Prop)
+
+[20:44:15][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Environment Texture(Prop)
+
+[20:45:06][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Scale(Prop)
+
+[20:45:09][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Light Direction(Prop)
+
+[20:45:14][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Reflection(Prop)
+
+[20:45:52][OP]OPDeleteProp:Root/Group:Rays(Prop)
+
+[20:45:56][OP]OPParamModify:Root/Group/Glow/Glow Color(Prop)
+
+[20:46:21][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Text(Prop)
+
+[20:47:08][OP]OPParamModify:Root/Group/6k Special 3d text effect /Text 3D/Spacing(Prop)
+
+[20:47:17]start saving project:6K SPECIAL 3D TEXT EFFECT (Export)
+
+[20:47:18]finished saving project, time cost:0.72
+/storage/emulated/0/Android/data/com.shallwaystudio.nodevideo/files/Projects/56fd80d5-e3c8-4302-8d1f-782cffe7d827(Export)
+
+**************************
+[20:47:25][export finished](Export)
+
