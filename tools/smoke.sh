@@ -130,15 +130,17 @@ if open 'Smoke export'; then
     read -r x y <<< "$at"
     adb shell input tap $x $y
     sleep 2
-    at=$(find_at 'Clip still.png')
-    read -r x y <<< "$at"
+    # Measured from the ruler's 0s mark, because the timeline itself can scroll.
+    read -r x y <<< "$(find_at 'Clip still.png')"
+    read -r zero _ <<< "$(find_at '0s')"
+    before=$((x - zero))
     adb shell input draganddrop $x $y $((x - 150)) $y 1500
     sleep 3
     shot 20-layer-moved
-    at=$(find_at 'Clip still.png')
-    read -r moved _ <<< "$at"
-    if [ $((x - moved)) -lt 60 ]; then
-      echo "Holding and dragging did not move the layer ($x -> $moved)"
+    read -r x y <<< "$(find_at 'Clip still.png')"
+    read -r zero _ <<< "$(find_at '0s')"
+    if [ $((before - (x - zero))) -lt 60 ]; then
+      echo "Holding and dragging did not move the layer ($before -> $((x - zero)))"
       failed=1
     fi
   else

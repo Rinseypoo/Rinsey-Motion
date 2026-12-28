@@ -31,6 +31,26 @@ const fileName = (project: Project) => {
   return `${clean} ${stamp}`;
 };
 
+type Video = Awaited<ReturnType<typeof Skia.Video>>;
+
+/**
+ * Seeks until the decoder shows the wanted moment. A decoder that has just been opened, on a
+ * busy phone, can take more than one go to produce its first picture.
+ */
+async function frameAt(video: Video, ms: number, frameMs: number) {
+  const position = video as { currentTime?: () => number };
+  for (let attempt = 1; ; attempt++) {
+    video.seek(ms);
+    const image = video.nextImage();
+    const reached = position.currentTime?.() ?? ms;
+    // The end of a file can sit short of its stated length, so only try a few times for the exact moment.
+    if (image && (Math.abs(reached - ms) <= frameMs * 1.5 || attempt >= 4)) return image;
+    if (attempt >= 15) return null;
+    image?.dispose();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 /**
  * Draws every frame with the same code as the preview and hands it to the phone's encoder.
  * Resolves with where the file went, or null if cancelled.
@@ -78,8 +98,7 @@ export async function exportVideo(
             video = await Skia.Video(uri);
             videos.set(clip.id, video);
           }
-          video.seek(sourceSec * 1000);
-          const texture = video.nextImage();
+          const texture = await frameAt(video, sourceSec * 1000, 1000 / project.fps);
           if (!texture) throw new Error(`Could not read a frame of ${asset.name}`);
           // The decoder reuses its buffer, so take a copy.
           const copy = texture.makeNonTextureImage();

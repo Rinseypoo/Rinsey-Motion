@@ -86,7 +86,7 @@ replaceBlock(
         seekStartedNs = System.nanoTime();
         // Wait for the picture to arrive, so that nextImage() right after a seek returns it.
         // Export depends on this.
-        for (int tries = 0; pendingSeek && tries < 250; tries++) {
+        for (int tries = 0; pendingSeek && tries < 1000; tries++) {
             Image image = imageReader.acquireLatestImage();
             if (image != null) {
                 lastBuffer = image.getHardwareBuffer();
@@ -106,7 +106,7 @@ replaceBlock(
     /** Decodes without showing anything until the first frame at or after the given time. */
     private boolean decodeUntil(long targetUs) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-        long deadline = System.nanoTime() + 2_000_000_000L;
+        long deadline = System.nanoTime() + 4_000_000_000L;
         while (System.nanoTime() < deadline) {
             if (!inputEnded) {
                 int in = decoder.dequeueInputBuffer(0);
