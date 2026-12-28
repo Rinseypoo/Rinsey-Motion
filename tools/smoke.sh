@@ -125,6 +125,12 @@ if open 'Smoke export'; then
     sleep 1
     shot 19-layers-playing
     sleep 8
+    # A virtual phone plays several layers very slowly, so playback can still be running. Stop it
+    # first: a busy app gets the touches late and reads a hold and drag as a swipe.
+    if at=$(find_at 'Pause'); then
+      adb shell input tap $at
+      sleep 3
+    fi
   fi
   if at=$(find_at 'Clip still.png'); then
     read -r x y <<< "$at"
