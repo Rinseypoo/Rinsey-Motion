@@ -30,7 +30,7 @@ export function NumberEntry(props: Props) {
 
 function Entry(props: Props & { onClose: () => void }) {
   const [text, setText] = useState(String(Math.round(props.value * 1000) / 1000));
-  const input = useRef<TextInput>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   // Focusing at once does not always bring up the keyboard from inside a popup on Android.
   useEffect(() => {
     const later = setTimeout(() => input.current?.focus(), 150);
