@@ -109,3 +109,25 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
   fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
 }
+
+// One small picture for every 3D effect, set out three by three.
+{
+  const shapes = ['flip3d', 'rot3d', 'swing3d', 'cube3d', 'box3d', 'sphere3d', 'cylinder3d', 'pyramid3d', 'extrude3d'];
+  const still = (i: number, type: string) => {
+    const file = type === 'extrude3d' ? 'media/clover.png' : 'media/still.png';
+    return { ...asset(`d${i}`, file, 'image', 540, 960), name: `${type}.png` };
+  };
+  let p = createProject('Smoke 3d', { width: 1080, height: 1920, fps: 30 }, 1000);
+  shapes.forEach((type, i) => {
+    p = addAssets(p, [still(i, type)], 0, i === 0 ? undefined : 0);
+    const clip = p.clips[p.clips.length - 1]!.id;
+    p = setParam(setParam(p, clip, { prop: 'scaleX' }, 0, 32), clip, { prop: 'scaleY' }, 0, 32);
+    p = setParam(setParam(p, clip, { prop: 'x' }, 0, ((i % 3) - 1) * 33), clip, { prop: 'y' }, 0, (Math.floor(i / 3) - 1) * 31);
+    p = addEffect(p, clip, type);
+    // A half turn would hide the flip, so it is stopped part of the way.
+    if (type === 'flip3d') p = setParam(p, clip, { effectId: p.clips[p.clips.length - 1]!.effects[0]!.id, key: 'angle' }, 0, 50);
+  });
+  p = { ...p, id: 'smoke7', updatedAt: 18_000, revision: 1, view: { playheadFrame: 15, pxPerSecond: 60 } };
+  fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
+  fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
+}

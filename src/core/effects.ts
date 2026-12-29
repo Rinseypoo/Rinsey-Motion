@@ -8,7 +8,7 @@ export interface ParamDef {
   choices?: string[];
 }
 
-export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame' | 'Transition';
+export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame' | 'Transition' | '3D';
 
 export interface EffectDef {
   type: string;
@@ -558,4 +558,239 @@ half4 main(float2 q) {
 }`),
     onLayer: true,
   },
+);
+
+/*
+ * The 3D effects. Each traces a ray from a viewer in front of the screen through every pixel
+ * and finds where it meets the shape, so the perspective is true. Lengths here are fractions
+ * of the longer side of the layer's box. The shape is turned by turning the ray the other way.
+ */
+const VIEW = `
+float unit() { return max(size.x, size.y); }
+float focal() { return mix(4.0, 0.6, persp * 0.01); }
+float3 unturn(float3 v, float3 degrees) {
+  float3 a = degrees * 0.0174533;
+  float c = cos(a.z);
+  float s = sin(a.z);
+  v = float3(c * v.x + s * v.y, c * v.y - s * v.x, v.z);
+  c = cos(a.y);
+  s = sin(a.y);
+  v = float3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
+  c = cos(a.x);
+  s = sin(a.x);
+  return float3(v.x, c * v.y + s * v.z, c * v.z - s * v.y);
+}
+float3 ray(float2 q) { return float3((q - size * 0.5) / unit(), focal()); }
+half4 lit(half4 c, float facing) {
+  c.rgb *= half(mix(1.0, 0.25 + 0.75 * facing, shade * 0.01));
+  return c;
+}
+/* Reads the picture, keeping half a pixel inside it so shapes have no seam at their edges. */
+half4 picture(float2 at) { return image.eval(clamp(at, float2(0.75), size - 0.75)); }
+`;
+
+/* A flat picture standing in space. */
+const CARD = `${VIEW}
+half4 card(float2 q, float3 angles, float away) {
+  float3 o = unturn(float3(0.0, 0.0, -focal() - away), angles);
+  float3 d = unturn(ray(q), angles);
+  if (abs(d.z) < 0.00001) return half4(0.0);
+  float t = -o.z / d.z;
+  if (t <= 0.0) return half4(0.0);
+  float2 at = (o.xy + t * d.xy) * unit() + size * 0.5;
+  return lit(image.eval(at), abs(d.z) / length(d));
+}
+`;
+
+/* A box with the picture on all six sides, cropped to fit each one. */
+const BOX = `${VIEW}
+half4 face(float3 at, float3 h, float3 d) {
+  float3 n = abs(at / h);
+  float2 uv;
+  float2 span;
+  float facing;
+  if (n.x >= n.y && n.x >= n.z) {
+    uv = float2(at.x > 0.0 ? at.z : -at.z, at.y);
+    span = 2.0 * h.zy;
+    facing = abs(d.x);
+  } else if (n.y >= n.z) {
+    uv = float2(at.x, at.y < 0.0 ? -at.z : at.z);
+    span = 2.0 * h.xz;
+    facing = abs(d.y);
+  } else {
+    uv = float2(at.z < 0.0 ? at.x : -at.x, at.y);
+    span = 2.0 * h.xy;
+    facing = abs(d.z);
+  }
+  float2 px = span * unit();
+  float fit = max(px.x / size.x, px.y / size.y);
+  return lit(picture(uv * unit() / fit + size * 0.5), facing / length(d));
+}
+half4 solid(float2 q, float3 h) {
+  float3 angles = float3(rotX, rotY, rotZ);
+  float3 turning = float3(0.0, time * spin, 0.0);
+  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
+  float3 d = unturn(unturn(ray(q), angles), turning);
+  float3 inv = 1.0 / (d + 0.000001);
+  float3 a = (-h - o) * inv;
+  float3 b = (h - o) * inv;
+  float3 lo = min(a, b);
+  float3 hi = max(a, b);
+  float enter = max(max(lo.x, lo.y), lo.z);
+  float leave = min(min(hi.x, hi.y), hi.z);
+  if (enter > leave || leave < 0.0) return half4(0.0);
+  half4 front = face(o + d * enter, h, d);
+  return front + face(o + d * leave, h, d) * (1.0 - front.a);
+}
+`;
+
+const turns = (x: number, y: number, z: number): ParamDef[] => [p('rotX', 'Tilt X (°)', -360, 360, x), p('rotY', 'Turn Y (°)', -360, 360, y), p('rotZ', 'Roll Z (°)', -360, 360, z)];
+const spin = p('spin', 'Auto spin (°/s)', -360, 360, 0);
+const persp = p('persp', 'Perspective', 0, 100, 60);
+const shade = p('shade', 'Shading', 0, 100, 60);
+const threeD = (type: string, name: string, params: ParamDef[], sksl: string): EffectDef => ({ ...fx(type, name, '3D', params, sksl), onLayer: true });
+
+EFFECTS.push(
+  threeD('flip3d', 'Flip Layer', [pick('axis', 'Flip', ['Sideways', 'Up and down']), p('angle', 'Angle (°)', -360, 360, 180), persp, shade], `${CARD}
+half4 main(float2 q) {
+  return card(q, axis < 0.5 ? float3(0.0, angle, 0.0) : float3(angle, 0.0, 0.0), 0.0);
+}`),
+  threeD('rot3d', '3D Rotate', [...turns(0, 35, 0), p('away', 'Push back', -50, 300, 0), persp, shade], `${CARD}
+half4 main(float2 q) {
+  return card(q, float3(rotX, rotY, rotZ), away * 0.01);
+}`),
+  threeD('swing3d', '3D Swing', [p('amount', 'Swing (°)', 0, 90, 35), p('speed', 'Speed', 0, 10, 0.7), pick('axis', 'Swings', ['Sideways', 'Up and down', 'Both']), persp, shade], `${CARD}
+half4 main(float2 q) {
+  float a = time * speed * 6.2831853;
+  float3 angles = axis < 0.5 ? float3(0.0, sin(a), 0.0) : axis < 1.5 ? float3(sin(a), 0.0, 0.0) : float3(sin(a), cos(a), 0.0);
+  return card(q, angles * amount, 0.0);
+}`),
+  threeD('cube3d', '3D Cube', [p('scale', 'Size', 5, 150, 60), ...turns(20, 35, 0), spin, persp, shade], `${BOX}
+half4 main(float2 q) {
+  return solid(q, float3(scale * 0.005 * min(size.x, size.y) / unit()));
+}`),
+  threeD('box3d', '3D Box', [p('boxW', 'Width', 5, 150, 80), p('boxH', 'Height', 5, 150, 50), p('boxD', 'Depth', 5, 150, 35), ...turns(20, 35, 0), spin, persp, shade], `${BOX}
+half4 main(float2 q) {
+  return solid(q, float3(boxW, boxH, boxD) * 0.005 * min(size.x, size.y) / unit());
+}`),
+  threeD('sphere3d', '3D Sphere', [p('scale', 'Size', 5, 150, 85), p('rotX', 'Tilt X (°)', -360, 360, 12), p('rotY', 'Turn Y (°)', -360, 360, 0), spin, pick('wrap', 'Picture wraps', ['Twice', 'Once']), persp, shade], `${VIEW}
+half4 skin(float3 at, float r, float facing) {
+  float u = fract(atan(at.x, -at.z) / 6.2831853 * (wrap < 0.5 ? 2.0 : 1.0) + 0.5);
+  float v = asin(clamp(at.y / r, -1.0, 1.0)) / 3.14159265 + 0.5;
+  return lit(picture(size * 0.5 + (float2(u, v) - 0.5) * min(size.x, size.y)), facing);
+}
+half4 main(float2 q) {
+  float r = scale * 0.005 * min(size.x, size.y) / unit();
+  float3 angles = float3(rotX, rotY, 0.0);
+  float3 turning = float3(0.0, time * spin, 0.0);
+  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
+  float3 d = unturn(unturn(ray(q), angles), turning);
+  float a = dot(d, d);
+  float b = dot(o, d);
+  // How near the ray passes to the middle gives a smooth edge.
+  float cover = clamp((r - length(o - d * (b / a))) * unit() + 0.5, 0.0, 1.0);
+  if (cover <= 0.0) return half4(0.0);
+  float root = sqrt(max(b * b - a * (dot(o, o) - r * r), 0.0));
+  float3 first = o + d * ((-b - root) / a);
+  float3 second = o + d * ((-b + root) / a);
+  half4 front = skin(first, r, max(0.0, -dot(first, d) / (r * sqrt(a))));
+  half4 back = skin(second, r, max(0.0, dot(second, d) / (r * sqrt(a))));
+  return (front + back * (1.0 - front.a)) * half(cover);
+}`),
+  threeD('cylinder3d', '3D Cylinder', [p('scale', 'Size', 5, 150, 70), p('rotX', 'Tilt X (°)', -360, 360, 18), p('rotZ', 'Roll Z (°)', -360, 360, 0), p('rotY', 'Turn Y (°)', -360, 360, 0), spin, persp, shade], `${VIEW}
+half4 skin(float3 at, float r, float height, float3 d, bool cap) {
+  if (cap) return lit(picture(size * 0.5 + at.xz / (2.0 * r) * min(size.x, size.y)), abs(d.y) / length(d));
+  float u = fract(atan(at.x, -at.z) / 3.14159265 + 0.5);
+  float facing = abs(dot(at.xz, d.xz)) / (r * length(d));
+  return lit(picture(float2(u, at.y / height + 0.5) * size), facing);
+}
+half4 main(float2 q) {
+  float r = scale * 0.01 * size.x / 3.14159265 / unit();
+  float height = scale * 0.01 * size.y / unit();
+  float3 angles = float3(rotX, rotY, rotZ);
+  float3 turning = float3(0.0, time * spin, 0.0);
+  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
+  float3 d = unturn(unturn(ray(q), angles), turning);
+  float a = dot(d.xz, d.xz) + 0.000001;
+  float b = dot(o.xz, d.xz);
+  float disc = b * b - a * (dot(o.xz, o.xz) - r * r);
+  if (disc < 0.0) return half4(0.0);
+  float root = sqrt(disc);
+  float wallIn = (-b - root) / a;
+  float wallOut = (-b + root) / a;
+  float endA = (-height * 0.5 - o.y) / (d.y + 0.000001);
+  float endB = (height * 0.5 - o.y) / (d.y + 0.000001);
+  float enter = max(wallIn, min(endA, endB));
+  float leave = min(wallOut, max(endA, endB));
+  if (enter > leave || leave < 0.0) return half4(0.0);
+  half4 front = skin(o + d * enter, r, height, d, enter > wallIn);
+  return front + skin(o + d * leave, r, height, d, leave < wallOut) * (1.0 - front.a);
+}`),
+  threeD('pyramid3d', '3D Pyramid', [p('scale', 'Size', 5, 150, 80), ...turns(18, 30, 0), spin, persp, shade], `${VIEW}
+float3 outward(float side, float b, float h) {
+  if (side < 0.5) return float3(0.0, -b, -h);
+  if (side < 1.5) return float3(h, -b, 0.0);
+  if (side < 2.5) return float3(0.0, -b, h);
+  if (side < 3.5) return float3(-h, -b, 0.0);
+  return float3(0.0, 1.0, 0.0);
+}
+half4 skin(float3 at, float side, float b, float h, float3 d) {
+  float2 uv;
+  if (side < 0.5) uv = float2(at.x, at.y);
+  else if (side < 1.5) uv = float2(at.z, at.y);
+  else if (side < 2.5) uv = float2(-at.x, at.y);
+  else if (side < 3.5) uv = float2(-at.z, at.y);
+  else uv = float2(at.x, -at.z / (2.0 * b) * h);
+  uv = float2(uv.x / (2.0 * b), uv.y / h) * min(size.x, size.y) + size * 0.5;
+  return lit(picture(uv), abs(dot(normalize(outward(side, b, h)), d)) / length(d));
+}
+half4 main(float2 q) {
+  float b = scale * 0.004 * min(size.x, size.y) / unit();
+  float h = b * 2.0;
+  float3 angles = float3(rotX, rotY, rotZ);
+  float3 turning = float3(0.0, time * spin, 0.0);
+  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
+  float3 d = unturn(unturn(ray(q), angles), turning);
+  float enter = -1000.0;
+  float leave = 1000.0;
+  float first = 0.0;
+  float last = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float side = float(i);
+    float3 n = outward(side, b, h);
+    float room = (side < 3.5 ? b * h * 0.5 : h * 0.5) - dot(n, o);
+    float toward = dot(n, d) + 0.000001;
+    float t = room / toward;
+    if (toward < 0.0) {
+      if (t > enter) { enter = t; first = side; }
+    } else if (t < leave) {
+      leave = t;
+      last = side;
+    }
+  }
+  if (enter > leave || leave < 0.0) return half4(0.0);
+  half4 front = skin(o + d * enter, first, b, h, d);
+  return front + skin(o + d * leave, last, b, h, d) * (1.0 - front.a);
+}`),
+  threeD('extrude3d', '3D Extrude', [p('depth', 'Thickness', 0, 60, 14), ...turns(10, 30, 0), persp, shade], `${VIEW}
+half4 main(float2 q) {
+  float3 angles = float3(rotX, rotY, rotZ);
+  float3 o = unturn(float3(0.0, 0.0, -focal()), angles);
+  float3 d = unturn(ray(q), angles);
+  if (abs(d.z) < 0.00001) return half4(0.0);
+  float thick = depth * 0.01 * min(size.x, size.y) / unit();
+  float facing = abs(d.z) / length(d);
+  half4 total = half4(0.0);
+  // Copies of the picture stacked through the thickness, nearest first.
+  for (int i = 0; i < 40; i++) {
+    float k = float(i) / 39.0;
+    float z = ((d.z > 0.0 ? k : 1.0 - k) - 0.5) * thick;
+    float t = (z - o.z) / d.z;
+    half4 c = image.eval((o.xy + d.xy * t) * unit() + size * 0.5);
+    if (i == 0) c = lit(c, facing);
+    else c.rgb *= half(0.55 - 0.25 * k);
+    total += c * (1.0 - total.a);
+  }
+  return total;
+}`),
 );

@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TEMPLATES } from '../core/canvas';
 import { Canvas, Project, createProject } from '../core/model';
 import { ProjectEntry } from '../core/storage';
@@ -74,9 +74,7 @@ export function HomeScreen({ view, onView, onOpen, onAssets, onSettings }: Props
       <ScrollView contentContainerStyle={s.page}>
         {view === 'home' && (
           <>
-            <Text style={s.brand}>
-              RINSE <Text style={{ color: color.accent }}>MOTION</Text>
-            </Text>
+            <Image source={require('../../assets/logo.png')} style={s.brand} resizeMode="contain" accessibilityLabel="Rinse Motion" />
             <Pressable style={s.hero} onPress={() => startNew()} accessibilityRole="button">
               <Icon name="plus" size={30} />
               <Text style={s.heroText}>New Project</Text>
@@ -155,7 +153,8 @@ export function HomeScreen({ view, onView, onOpen, onAssets, onSettings }: Props
 
 const s = StyleSheet.create({
   page: { padding: 16, gap: 12 },
-  brand: { color: color.text, fontSize: 26, fontWeight: '900', letterSpacing: 4, marginVertical: 8 },
+  // The picture has a black background of its own, so it sits in a black card.
+  brand: { width: '100%', height: undefined, aspectRatio: 1080 / 542, borderRadius: radius.m, backgroundColor: '#000000' },
   hero: { backgroundColor: color.accent, borderRadius: radius.m, paddingVertical: 26, alignItems: 'center', gap: 8 },
   heroText: { color: color.text, fontSize: 18, fontWeight: '700' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

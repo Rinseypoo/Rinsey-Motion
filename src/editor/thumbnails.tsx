@@ -25,6 +25,10 @@ const SHOW: Record<string, Record<string, number>> = {
   aura: { reach: 9, crack: 0 },
   wipe: { amount: 45, angle: 25 },
   radialwipe: { amount: 30 },
+  flip3d: { angle: 55 },
+  swing3d: { amount: 50 },
+  cube3d: { scale: 70 },
+  extrude3d: { depth: 30, rotY: 40 },
 };
 
 function sample(def: EffectDef): Clip {

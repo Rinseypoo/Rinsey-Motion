@@ -265,6 +265,28 @@ if open 'Smoke nulls' && tap 'Clip Null 1'; then
   fi
 fi
 
+# Every 3D effect at once, its section of the library, and the app icon.
+home
+if open 'Smoke 3d'; then
+  shot 50-3d-shapes
+  if tap 'Clip cube3d.png'; then
+    shot 51-cube-clip
+    tap 'Effects' && shot 52-cube-settings
+    if tap '+ Add Effect'; then
+      sleep 4
+      shot 53-categories
+      tap '3D' && sleep 5 && shot 54-3d-library
+    fi
+  fi
+fi
+home
+shot 55-home-logo
+adb shell input keyevent 3
+sleep 3
+adb shell input swipe 540 1900 540 400 300
+sleep 4
+shot 56-app-icon
+
 adb logcat -d > shots/logcat.txt
 grep -nE 'FATAL EXCEPTION|ReactNativeJS|AndroidRuntime: ' shots/logcat.txt | head -80
 if grep -q 'FATAL EXCEPTION' shots/logcat.txt; then failed=1; fi

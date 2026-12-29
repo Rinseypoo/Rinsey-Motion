@@ -35,10 +35,11 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Extract a video's sound onto its own layer
 - Zooming the timeline makes clips wider and taller, with pictures on them
 - Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize (including Aura), color, border and shadow, wipe and radial wipe
+- 3D effects: flip layer, 3D rotate and swing, cube, box, sphere, cylinder, pyramid and extrude
 - Effect browser with previews, search and recent effects; saved presets
 - Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
 
-Not built yet: text, audio editing beyond mute, masks, blend modes, speed ramps and 3D.
+Not built yet: text, audio editing beyond mute, masks, blend modes, speed ramps, or a 3D scene with a camera and lights.
 
 ## Phone checklist
 
@@ -50,6 +51,7 @@ Not built yet: text, audio editing beyond mute, masks, blend modes, speed ramps 
 - [ ] Hold two layers, group them, and rotate the group with the dial
 - [ ] Add a null, link a layer to it, move the null, then export
 - [ ] Put Aura on a cut-out picture, and keyframe a Wipe from 0 to 100
+- [ ] Put 3D Cube on a layer with Auto spin, then export it
 - [ ] Extract a video's audio, move it, then export and listen
 - [ ] Force-close the app and reopen: edits are still there
 - [ ] Export, then play the video from the gallery and listen to it

@@ -9,6 +9,7 @@ import { color, radius } from '../ui/theme';
 import { EffectThumbnail } from './thumbnails';
 
 const CATEGORIES: { id: Category; name: string; cover: string }[] = [
+  { id: '3D', name: '3D', cover: 'cube3d' },
   { id: 'Motion', name: 'Move / Transform', cover: 'oscillate' },
   { id: 'Blur', name: 'Blur', cover: 'zoomblur' },
   { id: 'Distort', name: 'Distortion / Warp', cover: 'twirl' },

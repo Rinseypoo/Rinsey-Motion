@@ -22,7 +22,7 @@ Rules that later stages must keep:
 | 1 | Interface, home, projects, saving, import, basic timeline | Done |
 | 2 | Layers, keyframes, graph editor, transforms, playback | Built |
 | 3 | Effects, oscillate, tiles, blur, shake, color | Built; no color curves or wheels |
-| 4 | 3D objects, camera, lighting, model import | Not started |
+| 4 | 3D objects, camera, lighting, model import | Per-layer 3D effects only |
 | 5 | Presets, audio, text, masks | Presets and mute only |
 | 6 | Export, optimization, Android and iOS testing | Android export built; iOS never run |
 
@@ -50,6 +50,10 @@ clip's position and scale move the result. Gaussian blur is applied last.
 
 Z is a single perspective scale about the middle of the screen, `100 / (100 - z)`, added up
 over a layer's nulls and groups. It does not reorder layers.
+
+The 3D effects trace a ray through each pixel of the layer's own box and meet it with a card,
+box, sphere, cylinder, pyramid or a stack of copies. A shape is cut off if it grows past that box.
+Each layer is separate: shapes do not intersect or share a camera or lights.
 
 Aura finds the silhouette by sampling rings around each pixel, so it needs a cut-out picture or
 a dark background. It does not separate a person from a busy background.
