@@ -1,13 +1,14 @@
 import { valueAt } from './anim';
 import { effectDef, uniformName } from './effects';
 import { carriers } from './layers';
+import { isTurned } from './space';
 import { Clip, TRANSFORM_DEFAULTS, TransformProp } from './model';
 
 export type Placement = Record<TransformProp, number>;
 
 export interface ShaderPass {
   type: string;
-  uniforms: Record<string, number>;
+  uniforms: Record<string, number | number[]>;
 }
 
 /** Everything needed to draw one clip at one frame. Preview now, export later. */
@@ -23,6 +24,8 @@ export interface FrameDescription {
   parents?: Placement[];
   /** How much bigger depth makes the layer, about the middle of the screen. Absent for 1. */
   depth?: number;
+  /** Something carrying the layer is tilted or turned, so it is drawn in 3D. */
+  turned?: boolean;
 }
 
 /** How far the viewer is from the screen, in the units of Z. */
@@ -122,7 +125,9 @@ export function describeFrame(clip: Clip, offset: number, fps: number): FrameDes
     if (def.category === 'Motion') applyMotion(def.type, values, time, transform);
     else if (def.type === 'gaussian') blur += values.radius!;
     else {
-      const uniforms = Object.fromEntries(def.params.map((param) => [uniformName(param.key), values[param.key]!]));
+      const uniforms: ShaderPass['uniforms'] = Object.fromEntries(def.params.map((param) => [uniformName(param.key), values[param.key]!]));
+      // Which way the nulls have turned a 3D shape. Straight on, until drawing says otherwise.
+      if (def.category === '3D') Object.assign(uniforms, { basisX: [1, 0, 0], basisY: [0, 1, 0], basisZ: [0, 0, 1] });
       passes.push({ type: def.type, uniforms });
     }
   }
@@ -143,8 +148,11 @@ export function describeLayer(clips: Clip[], clip: Clip, offset: number, fps: nu
   }
   const at = clip.start + offset;
   const parents = above.map((c) => describeFrame(c, Math.max(0, Math.min(at - c.start, c.durationFrames - 1)), fps).transform);
+  const faded = parents.reduce((o, parent) => (o * parent.opacity) / 100, frame.transform.opacity);
+  // Turned in 3D, depth is worked out where the layer is drawn.
+  if (isTurned(parents)) return { ...frame, transform: { ...frame.transform, opacity: faded }, parents, turned: true };
   const depth = depthScale(parents.reduce((z, parent) => z + parent.z, frame.transform.z));
   // A layer that has passed the viewer is behind them, so it is not seen.
-  const opacity = depth ? parents.reduce((o, parent) => (o * parent.opacity) / 100, frame.transform.opacity) : 0;
+  const opacity = depth ? faded : 0;
   return { ...frame, transform: { ...frame.transform, opacity }, parents, ...(depth !== 1 ? { depth } : {}) };
 }

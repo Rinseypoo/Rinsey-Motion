@@ -5,7 +5,7 @@ import type { SkImage } from '@shopify/react-native-skia';
 import { audioParts, exportFrameCount, exportSize, frameLayers, videoBitrate } from '../core/exportPlan';
 import { Project } from '../core/model';
 import { describeLayer } from '../core/render';
-import { Scene } from '../editor/Preview';
+import { Layer, Scene, stack } from '../editor/Preview';
 import { mediaUri } from './services';
 
 interface NativeExport {
@@ -88,7 +88,7 @@ export async function exportVideo(
         return null;
       }
       const layers = frameLayers(project, i, options.fps);
-      const scenes: React.ReactElement[] = [];
+      const scenes: Layer[] = [];
       const copies: SkImage[] = [];
       for (const { clip, offset, sourceSec } of layers) {
         const asset = project.assets[clip.assetId]!;
@@ -121,22 +121,18 @@ export async function exportVideo(
           }
           image = still;
         }
-        scenes.push(
-          <Scene
-            key={clip.id}
-            image={image}
-            raw={{ width: image.width(), height: image.height() }}
-            turn={turn}
-            canvas={size}
-            frame={describeLayer(project.clips, clip, offset, project.fps)}
-          />,
-        );
+        const described = describeLayer(project.clips, clip, offset, project.fps);
+        scenes.push({
+          clip,
+          frame: described,
+          scene: <Scene key={clip.id} image={image} raw={{ width: image.width(), height: image.height() }} turn={turn} canvas={size} frame={described} />,
+        });
       }
 
       const drawn = await drawAsImage(
         <>
           <Fill color="black" />
-          {scenes}
+          {stack(scenes, project.clips, size)}
         </>,
         size,
       );

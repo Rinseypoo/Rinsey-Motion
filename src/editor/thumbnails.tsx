@@ -25,6 +25,7 @@ const SHOW: Record<string, Record<string, number>> = {
   aura: { reach: 9, crack: 0 },
   wipe: { amount: 45, angle: 25 },
   radialwipe: { amount: 30 },
+  shapemask: { shape: 2, wide: 85, tall: 60 },
   flip3d: { angle: 55 },
   swing3d: { amount: 50 },
   cube3d: { scale: 70 },

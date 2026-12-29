@@ -18,6 +18,7 @@ import { ClipMenu, Tool } from './ClipMenu';
 import { CurveEditor } from './CurveEditor';
 import { EffectBrowser } from './EffectBrowser';
 import { EffectsPanel, ParamTarget } from './EffectsPanel';
+import { MaskPanel } from './MaskPanel';
 import { ExportSheet } from './ExportSheet';
 import { PanelProps } from './panel';
 import { PresetsPanel } from './PresetsPanel';
@@ -42,6 +43,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const [panel, setPanel] = useState<Panel | null>(null);
   const [graph, setGraph] = useState(false);
   const [mode, setMode] = useState<Mode>('Move');
+  // A finger is moving the selected layer on the trackpad.
+  const [moving, setMoving] = useState(false);
   const [openEffect, setOpenEffect] = useState<string | null>(null);
   const [focus, setFocus] = useState<ParamTarget | null>(null);
   const [browsing, setBrowsing] = useState(false);
@@ -150,6 +153,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
 
   function closePanel() {
     done();
+    setMoving(false);
     setPanel(null);
     setGraph(false);
   }
@@ -220,6 +224,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     setGraph(false);
     if (tool === 'transform') setMode('Move');
     if (tool === 'opacity') setMode('Opacity');
+    // The keyframe button must not act on a setting from another tool.
+    if (tool === 'mask') setFocus(null);
     setPanel(tool === 'opacity' ? 'transform' : tool);
     if (tool === 'color' || tool === 'frame') {
       const existing = selected?.effects.find((e) => ONLY[tool]!.includes(e.type));
@@ -250,7 +256,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     : null;
 
   // What the keyframe and graph buttons act on.
-  const effectPanel = panel === 'effects' || panel === 'color' || panel === 'frame';
+  const effectPanel = panel === 'effects' || panel === 'color' || panel === 'frame' || panel === 'mask';
   const focused = effectPanel && focus ? selected?.effects.find((e) => e.id === focus.effectId) : undefined;
   const targets: Target[] =
     panel === 'transform' && selected ? modeProps(mode, selected).map((prop) => ({ prop })) : focused ? [focus!] : [];
@@ -439,7 +445,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           {graph && targets.length ? (
             <CurveEditor key={`${id} ${targetName}`} {...panelProps} targets={targets} title={targetName} />
           ) : panel === 'transform' ? (
-            <TransformPanel key={id} {...panelProps} mode={mode} onMode={setMode} />
+            <TransformPanel key={id} {...panelProps} mode={mode} onMode={setMode} onMoving={setMoving} />
+          ) : panel === 'mask' ? (
+            <MaskPanel key={id} {...panelProps} onFocus={setFocus} />
           ) : effectPanel ? (
             <EffectsPanel
               key={`${id} ${panel}`}
@@ -513,7 +521,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       {!!status.error && <Text style={s.error}>{status.error}</Text>}
 
       {/* Unmounted during export, which frees the phone's video decoder for it. */}
-      {exporting ? <View style={{ flex: 1 }} /> : <Preview project={project} frame={frame} playing={playing} selectedId={selectedId} onFrame={setFrame} onEnd={() => setPlaying(false)} />}
+      {exporting ? <View style={{ flex: 1 }} /> : <Preview project={project} frame={frame} playing={playing} selectedId={selectedId} moving={moving} onFrame={setFrame} onEnd={() => setPlaying(false)} />}
 
       <View style={s.transport}>
         <IconButton icon="undo" label="Undo" disabled={!history.past.length} onPress={() => { setPlaying(false); setHistory(undo); }} />

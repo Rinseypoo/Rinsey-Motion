@@ -8,7 +8,7 @@ export interface ParamDef {
   choices?: string[];
 }
 
-export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame' | 'Transition' | '3D';
+export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame' | 'Transition' | 'Mask' | '3D';
 
 export interface EffectDef {
   type: string;
@@ -566,6 +566,12 @@ half4 main(float2 q) {
  * of the longer side of the layer's box. The shape is turned by turning the ray the other way.
  */
 const VIEW = `
+// Which way the nulls above have turned the layer.
+uniform float3 basisX;
+uniform float3 basisY;
+uniform float3 basisZ;
+float3 carried(float3 v) { return float3(dot(basisX, v), dot(basisY, v), dot(basisZ, v)); }
+
 float unit() { return max(size.x, size.y); }
 float focal() { return mix(4.0, 0.6, persp * 0.01); }
 float3 unturn(float3 v, float3 degrees) {
@@ -592,8 +598,8 @@ half4 picture(float2 at) { return image.eval(clamp(at, float2(0.75), size - 0.75
 /* A flat picture standing in space. */
 const CARD = `${VIEW}
 half4 card(float2 q, float3 angles, float away) {
-  float3 o = unturn(float3(0.0, 0.0, -focal() - away), angles);
-  float3 d = unturn(ray(q), angles);
+  float3 o = unturn(carried(float3(0.0, 0.0, -focal() - away)), angles);
+  float3 d = unturn(carried(ray(q)), angles);
   if (abs(d.z) < 0.00001) return half4(0.0);
   float t = -o.z / d.z;
   if (t <= 0.0) return half4(0.0);
@@ -629,8 +635,8 @@ half4 face(float3 at, float3 h, float3 d) {
 half4 solid(float2 q, float3 h) {
   float3 angles = float3(rotX, rotY, rotZ);
   float3 turning = float3(0.0, time * spin, 0.0);
-  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
-  float3 d = unturn(unturn(ray(q), angles), turning);
+  float3 o = unturn(unturn(carried(float3(0.0, 0.0, -focal())), angles), turning);
+  float3 d = unturn(unturn(carried(ray(q)), angles), turning);
   float3 inv = 1.0 / (d + 0.000001);
   float3 a = (-h - o) * inv;
   float3 b = (h - o) * inv;
@@ -683,8 +689,8 @@ half4 main(float2 q) {
   float r = scale * 0.005 * min(size.x, size.y) / unit();
   float3 angles = float3(rotX, rotY, 0.0);
   float3 turning = float3(0.0, time * spin, 0.0);
-  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
-  float3 d = unturn(unturn(ray(q), angles), turning);
+  float3 o = unturn(unturn(carried(float3(0.0, 0.0, -focal())), angles), turning);
+  float3 d = unturn(unturn(carried(ray(q)), angles), turning);
   float a = dot(d, d);
   float b = dot(o, d);
   // How near the ray passes to the middle gives a smooth edge.
@@ -709,8 +715,8 @@ half4 main(float2 q) {
   float height = scale * 0.01 * size.y / unit();
   float3 angles = float3(rotX, rotY, rotZ);
   float3 turning = float3(0.0, time * spin, 0.0);
-  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
-  float3 d = unturn(unturn(ray(q), angles), turning);
+  float3 o = unturn(unturn(carried(float3(0.0, 0.0, -focal())), angles), turning);
+  float3 d = unturn(unturn(carried(ray(q)), angles), turning);
   float a = dot(d.xz, d.xz) + 0.000001;
   float b = dot(o.xz, d.xz);
   float disc = b * b - a * (dot(o.xz, o.xz) - r * r);
@@ -749,8 +755,8 @@ half4 main(float2 q) {
   float h = b * 2.0;
   float3 angles = float3(rotX, rotY, rotZ);
   float3 turning = float3(0.0, time * spin, 0.0);
-  float3 o = unturn(unturn(float3(0.0, 0.0, -focal()), angles), turning);
-  float3 d = unturn(unturn(ray(q), angles), turning);
+  float3 o = unturn(unturn(carried(float3(0.0, 0.0, -focal())), angles), turning);
+  float3 d = unturn(unturn(carried(ray(q)), angles), turning);
   float enter = -1000.0;
   float leave = 1000.0;
   float first = 0.0;
@@ -775,8 +781,8 @@ half4 main(float2 q) {
   threeD('extrude3d', '3D Extrude', [p('depth', 'Thickness', 0, 60, 14), ...turns(10, 30, 0), persp, shade], `${VIEW}
 half4 main(float2 q) {
   float3 angles = float3(rotX, rotY, rotZ);
-  float3 o = unturn(float3(0.0, 0.0, -focal()), angles);
-  float3 d = unturn(ray(q), angles);
+  float3 o = unturn(carried(float3(0.0, 0.0, -focal())), angles);
+  float3 d = unturn(carried(ray(q)), angles);
   if (abs(d.z) < 0.00001) return half4(0.0);
   float thick = depth * 0.01 * min(size.x, size.y) / unit();
   float facing = abs(d.z) / length(d);
@@ -794,3 +800,73 @@ half4 main(float2 q) {
   return total;
 }`),
 );
+
+/*
+ * A shape cut into the layer, measured in the layer's own box, so it moves with the layer.
+ * Include keeps what is inside the shape, and exclude cuts it out.
+ */
+EFFECTS.push({
+  ...fx(
+    'shapemask',
+    'Shape Mask',
+    'Mask',
+    [
+      pick('mode', 'Mode', ['Include', 'Exclude']),
+      pick('shape', 'Shape', ['Rectangle', 'Circle', 'Heart', 'Star', 'Split']),
+      p('posX', 'X (%)', -100, 100, 0),
+      p('posY', 'Y (%)', -100, 100, 0),
+      p('wide', 'Width (%)', 1, 300, 60),
+      p('tall', 'Height (%)', 1, 300, 60),
+      p('angle', 'Angle (°)', -360, 360, 0),
+      p('feather', 'Soft edge (%)', 0, 50, 1),
+    ],
+    `
+float heart(float2 p) {
+  p.x = abs(p.x);
+  if (p.x + p.y > 1.0) return length(p - float2(0.25, 0.75)) - 0.35355;
+  float2 a = p - float2(0.0, 1.0);
+  float2 b = p - 0.5 * max(p.x + p.y, 0.0);
+  return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
+float star(float2 p) {
+  float2 k1 = float2(0.809016994, -0.587785252);
+  float2 k2 = float2(-k1.x, k1.y);
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+  p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x);
+  p.y -= 1.0;
+  float2 ba = 0.45 * float2(-k1.y, k1.x) - float2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+half4 main(float2 coord) {
+  float2 q = coord - size * (0.5 + float2(posX, posY) * 0.01);
+  float turn = radians(angle);
+  q = float2(cos(turn) * q.x + sin(turn) * q.y, cos(turn) * q.y - sin(turn) * q.x);
+  float2 h = max(size * float2(wide, tall) * 0.005, float2(0.5));
+  float least = min(h.x, h.y);
+  float d;
+  if (shape < 0.5) {
+    float2 out2 = abs(q) - h;
+    d = length(max(out2, float2(0.0))) + min(max(out2.x, out2.y), 0.0);
+  } else if (shape < 1.5) {
+    d = (length(q / h) - 1.0) * least;
+  } else if (shape < 2.5) {
+    float2 n = q / h;
+    d = heart(float2(n.x * 0.604, (1.0 - n.y) * 0.552)) * least / 0.58;
+  } else if (shape < 3.5) {
+    float2 n = q / h;
+    d = star(float2(n.x, -n.y)) * least;
+  } else {
+    d = q.y;
+  }
+  float soft = max(feather * 0.01 * min(size.x, size.y), 0.75);
+  float kept = 1.0 - smoothstep(-soft, soft, d);
+  if (mode > 0.5) kept = 1.0 - kept;
+  return image.eval(coord) * half(kept);
+}
+`,
+  ),
+  onLayer: true,
+});

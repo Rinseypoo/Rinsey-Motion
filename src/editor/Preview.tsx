@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import { Blur, Canvas, Group, ImageShader, Paint, Rect, Shader, Skia, useImage, useVideo } from '@shopify/react-native-skia';
-import type { SkImage } from '@shopify/react-native-skia';
+import type { Matrix4, SkImage } from '@shopify/react-native-skia';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { EFFECTS, effectDef, shaderSource } from '../core/effects';
 import { carriers, isControl, isPicture } from '../core/layers';
-import { Project } from '../core/model';
+import { applyMasks } from '../core/mask';
+import { Clip, Project } from '../core/model';
 import { FrameDescription, Placement, depthScale, describeFrame, describeLayer } from '../core/render';
+import { flatten, inDepthOrder, isTurned, onScreen, pose } from '../core/space';
 import { PlacedClip, clipsAt, placedClips, soundsAt, totalFrames } from '../core/timeline';
 import { mediaUri } from '../platform/services';
 import { color } from '../ui/theme';
@@ -29,7 +31,7 @@ interface SceneProps {
   frame: FrameDescription;
 }
 
-type Step = { translateX: number } | { translateY: number } | { rotate: number } | { scaleX: number } | { scaleY: number } | { scale: number };
+type Step = { translateX: number } | { translateY: number } | { rotate: number } | { scaleX: number } | { scaleY: number } | { scale: number } | { matrix: Matrix4 };
 
 /** The canvas-wide movement a null or group puts on the layers it carries. */
 function carry(t: Placement, canvas: Size): Step[] {
@@ -67,7 +69,8 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   const boxHeight = (sideways ? raw.width : raw.height) * fit;
   // Depth grows or shrinks everything about the middle of the screen.
   const depth = frame.depth ?? 1;
-  const place: Step[] = [
+  let passes = frame.passes;
+  let place: Step[] = [
     ...(depth !== 1 ? perspective(depth, canvas) : []),
     ...(frame.parents ?? []).flatMap((parent) => carry(parent, canvas)),
     { translateX: canvas.width / 2 + (t.x / 100) * canvas.width + anchorX },
@@ -78,6 +81,23 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
     { translateX: -anchorX },
     { translateY: -anchorY },
   ];
+  if (frame.turned) {
+    const space = pose(t, frame.parents ?? [], canvas);
+    const shape = local.find((pass) => effectDef(pass.type)?.category === '3D');
+    if (shape) {
+      // A 3D shape faces the viewer, and turns inside its own box instead of being tilted flat.
+      const at = onScreen(space, canvas);
+      if (!at) return null;
+      const b = space.basis;
+      const turned = { ...shape, uniforms: { ...shape.uniforms, basisX: [b[0]!, b[3]!, b[6]!], basisY: [b[1]!, b[4]!, b[7]!], basisZ: [b[2]!, b[5]!, b[8]!] } };
+      passes = passes.map((pass) => (pass === shape ? turned : pass));
+      place = [{ translateX: at.x }, { translateY: at.y }, { scaleX: space.scaleX * at.scale }, { scaleY: space.scaleY * at.scale }];
+    } else {
+      const matrix = flatten(space, canvas, boxWidth, boxHeight);
+      if (!matrix) return null;
+      place = [{ matrix: matrix as unknown as Matrix4 }];
+    }
+  }
   const source: Step[] = [{ rotate: (turn * Math.PI) / 180 }, { scale: fit }, { translateX: -raw.width / 2 }, { translateY: -raw.height / 2 }];
   const edge = tiled ? 'clamp' : 'decal';
 
@@ -94,18 +114,19 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
       transform={[...(local.length ? [{ translateX: boxWidth / 2 }, { translateY: boxHeight / 2 }] : place), ...source]}
     />
   );
-  const rest = frame.passes.filter((pass) => !local.includes(pass));
-  [...local, ...rest].forEach((pass, i) => {
+  const boxed = passes.filter((pass) => effectDef(pass.type)?.onLayer && programs.get(pass.type));
+  const rest = passes.filter((pass) => !boxed.includes(pass));
+  [...boxed, ...rest].forEach((pass, i) => {
     const program = programs.get(pass.type);
     if (!program) return;
-    const box = i < local.length ? [boxWidth, boxHeight] : [canvas.width, canvas.height];
+    const box = i < boxed.length ? [boxWidth, boxHeight] : [canvas.width, canvas.height];
     node = (
       <Shader
         key={`${i}-${pass.type}`}
         source={program}
         uniforms={{ size: box, time: frame.time, ...pass.uniforms }}
         // The last of these carries the result from the picture's box onto the canvas.
-        transform={i === local.length - 1 ? [...place, { translateX: -boxWidth / 2 }, { translateY: -boxHeight / 2 }] : undefined}>
+        transform={i === boxed.length - 1 ? [...place, { translateX: -boxWidth / 2 }, { translateY: -boxHeight / 2 }] : undefined}>
         {node}
       </Shader>
     );
@@ -123,6 +144,26 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
       {rect}
     </Group>
   );
+}
+
+export interface Layer {
+  clip: Clip;
+  frame: FrameDescription;
+  scene: React.ReactElement;
+}
+
+/**
+ * The layers of one frame as they are drawn, for the preview and for exports: turned ones in
+ * order of depth, and masks cutting what is under them.
+ */
+export function stack(layers: Layer[], clips: Clip[], canvas: Size): React.ReactElement[] {
+  const ordered = inDepthOrder(layers, canvas).map((l) => ({ clip: l.clip, node: l.scene }));
+  return applyMasks(ordered, clips, (below, mask, mode, id) => (
+    <Group key={`mask-${id}`} layer={<Paint />}>
+      {below}
+      <Group layer={<Paint blendMode={mode === 'include' ? 'dstIn' : 'dstOut'} />}>{mask}</Group>
+    </Group>
+  ));
 }
 
 /** A decoded picture ready to draw, reported up by whatever is decoding it. */
@@ -231,11 +272,13 @@ interface Props {
   playing: boolean;
   /** A selected null or group has no picture, so where it is gets marked. */
   selectedId: string | null;
+  /** The selected layer is being dragged, so guide lines are shown through it. */
+  moving: boolean;
   onFrame: (frame: number) => void;
   onEnd: () => void;
 }
 
-export function Preview({ project, frame, playing, selectedId, onFrame, onEnd }: Props) {
+export function Preview({ project, frame, playing, selectedId, moving, onFrame, onEnd }: Props) {
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const [sources, setSources] = useState<Record<string, Source>>({});
   const [report] = useState<Report>(() => (key: string, source: Source | null) => {
@@ -330,18 +373,40 @@ export function Preview({ project, frame, playing, selectedId, onFrame, onEnd }:
   }, [playing]);
 
   const drawn = active.filter((c) => keyOf(c) && sources[keyOf(c)!]);
+  const layers: Layer[] = drawn.map((c) => {
+    const source = sources[keyOf(c)!]!;
+    const described = describeLayer(project.clips, c, offsetIn(c, frame), fps);
+    return {
+      clip: c,
+      frame: described,
+      scene: <Scene key={c.id} image={source.image} raw={source.raw} turn={source.turn} canvas={size} frame={described} />,
+    };
+  });
   const broken = active.flatMap((c) => c.effects.filter((e) => programs.has(e.type) && !programs.get(e.type)));
   const hidden = active.filter((c) => kind(c) === 'video').length - MAX_DECODERS;
 
-  const chosen = placedClips(project).find((c) => c.id === selectedId && isControl(c));
-  const placing = chosen && [
-    ...carriers(project.clips, chosen).map((c) => describeFrame(c, Math.max(0, Math.min(frame - c.start, c.durationFrames - 1)), fps).transform),
-    describeFrame(chosen, offsetIn(chosen, frame), fps).transform,
-  ];
-  const marker = placing && [
-    ...perspective(depthScale(placing.reduce((z, t) => z + t.z, 0)) || 1, size),
-    ...placing.flatMap((t) => carry(t, size)),
-  ];
+  const chosen = placedClips(project).find((c) => c.id === selectedId);
+  const posed = (c: PlacedClip) => describeFrame(c, offsetIn(c, frame), fps).transform;
+  const carrying = chosen ? carriers(project.clips, chosen).map((c) => describeFrame(c, Math.max(0, Math.min(frame - c.start, c.durationFrames - 1)), fps).transform) : [];
+  // A selected null or group has no picture, so it is marked, tilting and turning with it.
+  const placing = chosen && isControl(chosen) ? [...carrying, posed(chosen)] : null;
+  const flat = placing && !isTurned(placing);
+  const marker = placing && flat
+    ? [
+        ...perspective(depthScale(placing.reduce((z, t) => z + t.z, 0)) || 1, size),
+        ...placing.flatMap((t) => carry(t, size)),
+        { translateX: size.width / 2 },
+        { translateY: size.height / 2 },
+      ]
+    : null;
+  let tilted: Step[] | null = marker;
+  if (placing && !flat) {
+    const matrix = flatten(pose(placing[placing.length - 1]!, carrying, size), size, 56, 56);
+    tilted = matrix ? [{ matrix: matrix as unknown as Matrix4 }] : null;
+  }
+  const spot = moving && chosen ? onScreen(pose(posed(chosen), carrying, size), size) : null;
+  // A line turns purple once the layer is exactly on the middle or an edge of the screen.
+  const lined = (at: number, length: number) => [0, length / 2, length].some((mark) => Math.abs(at - mark) < 0.6);
 
   return (
     <View style={s.area} onLayout={onLayout}>
@@ -367,21 +432,23 @@ export function Preview({ project, frame, playing, selectedId, onFrame, onEnd }:
       <View style={[s.canvas, size]}>
         <Guard resetKey={active.map((c) => `${c.id}${c.effects.map((e) => `${e.id}${e.enabled}`).join()}`).join(' ')}>
           <Canvas style={size}>
-            {drawn.map((c) => {
-              const source = sources[keyOf(c)!]!;
-              return (
-                <Scene
-                  key={c.id}
-                  image={source.image}
-                  raw={source.raw}
-                  turn={source.turn}
-                  canvas={size}
-                  frame={describeLayer(project.clips, c, offsetIn(c, frame), fps)}
-                />
-              );
-            })}
-            {marker && (
-              <Group transform={[...marker, { translateX: size.width / 2 }, { translateY: size.height / 2 }]}>
+            {stack(layers, project.clips, size)}
+            {/* The mask being worked on is shown faintly, so that it can be placed. */}
+            {layers.filter((l) => l.clip.mask && l.clip.id === selectedId).map((l) => (
+              <Group key={`ghost-${l.clip.id}`} opacity={0.35}>
+                {l.scene}
+              </Group>
+            ))}
+            {spot && (
+              <>
+                <Rect x={size.width / 2 - 0.5} y={0} width={1} height={size.height} color="rgba(255,255,255,0.35)" />
+                <Rect x={0} y={size.height / 2 - 0.5} width={size.width} height={1} color="rgba(255,255,255,0.35)" />
+                <Rect x={spot.x - 1} y={0} width={2} height={size.height} color={lined(spot.x, size.width) ? color.accentSoft : color.cyan} />
+                <Rect x={0} y={spot.y - 1} width={size.width} height={2} color={lined(spot.y, size.height) ? color.accentSoft : color.cyan} />
+              </>
+            )}
+            {tilted && (
+              <Group transform={tilted}>
                 <Rect x={-28} y={-28} width={56} height={56} color={color.cyan} style="stroke" strokeWidth={2} />
                 <Rect x={-12} y={-1} width={24} height={2} color={color.cyan} />
                 <Rect x={-1} y={-12} width={2} height={24} color={color.cyan} />

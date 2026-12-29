@@ -55,6 +55,14 @@ The 3D effects trace a ray through each pixel of the layer's own box and meet it
 box, sphere, cylinder, pyramid or a stack of copies. A shape is cut off if it grows past that box.
 Each layer is separate: shapes do not intersect or share a camera or lights.
 
+A null or group can tilt and turn (`core/space.ts`). What it carries is then posed in space and
+seen from one fixed viewpoint: flat layers through a perspective matrix, 3D shapes facing the
+viewer and turned inside their own box. Turned layers are drawn farthest first, judged by
+their middles, so layers never cut through one another.
+
+A layer marked as a mask is not drawn: `core/mask.ts` combines it with the layers under it in
+the same group, keeping (include) or removing (exclude) what its shape covers.
+
 Aura finds the silhouette by sampling rings around each pixel, so it needs a cut-out picture or
 a dark background. It does not separate a person from a busy background.
 

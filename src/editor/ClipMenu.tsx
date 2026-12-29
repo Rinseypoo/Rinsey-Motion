@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, IconName } from '../ui/kit';
 import { color, radius } from '../ui/theme';
 
-export type Tool = 'color' | 'frame' | 'opacity' | 'transform' | 'arrange' | 'presets' | 'effects';
+export type Tool = 'color' | 'frame' | 'opacity' | 'transform' | 'arrange' | 'presets' | 'effects' | 'mask';
 
 interface Props {
   /** Set for a null, group or audio layer, which have no picture of their own. */
@@ -68,6 +68,7 @@ export function ClipMenu(props: Props) {
         {!props.kind && tile('color', 'color', 'Color & Fill')}
         {!props.kind && tile('frame', 'frame', 'Border & Shadow')}
         {props.kind !== 'audio' && tile('opacity', 'opacity', 'Opacity')}
+        {!props.kind && tile('mask', 'mask', 'Mask')}
         {props.canExtract && (
           <Pressable style={({ pressed }) => [s.tile, pressed && s.pressed]} onPress={props.onExtract} accessibilityRole="button" accessibilityLabel="Extract audio">
             <Icon name="sound" size={28} />

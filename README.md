@@ -36,10 +36,13 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Zooming the timeline makes clips wider and taller, with pictures on them
 - Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize (including Aura), color, border and shadow, wipe and radial wipe
 - 3D effects: flip layer, 3D rotate and swing, cube, box, sphere, cylinder, pyramid and extrude
+- 3D nulls: turn or tilt a null and the layers linked to it swing and turn with it
+- Masks: include or exclude, as a shape cut into a layer or as a whole layer masking those under it
+- Guide lines and snapping to the middle and edges while moving a layer
 - Effect browser with previews, search and recent effects; saved presets
 - Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
 
-Not built yet: text, audio editing beyond mute, masks, blend modes, speed ramps, or a 3D scene with a camera and lights.
+Not built yet: text, audio editing beyond mute, blend modes, speed ramps, drawn masks, or a 3D scene with a movable camera and lights.
 
 ## Phone checklist
 

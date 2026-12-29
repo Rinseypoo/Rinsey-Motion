@@ -131,3 +131,57 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
   fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
 }
+
+// A cube, a sphere and two flat pictures following one null, which turns a quarter turn in 3D.
+// The mask project has a clover cut out of its background, a heart shaped picture, and a
+// turned one, and is exported to show that masks and 3D come out in the video.
+{
+  const still = (id: string, name: string, file = 'media/still.png') => ({ ...asset(id, file, 'image', 540, 960), name });
+  const save = (p: Project, order: number) => {
+    fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
+    fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify({ ...p, updatedAt: 25_000 - order * 1000, revision: 1 }));
+  };
+  const top = (p: Project) => p.clips[p.clips.length - 1]!.id;
+  const set = (p: Project, clip: string, values: Partial<Record<'x' | 'y' | 'scale', number>>) => {
+    if (values.x !== undefined) p = setParam(p, clip, { prop: 'x' }, 0, values.x);
+    if (values.y !== undefined) p = setParam(p, clip, { prop: 'y' }, 0, values.y);
+    if (values.scale !== undefined) p = setParam(setParam(p, clip, { prop: 'scaleX' }, 0, values.scale), clip, { prop: 'scaleY' }, 0, values.scale);
+    return p;
+  };
+
+  let p = createProject('Smoke turn', { width: 1080, height: 1920, fps: 30 }, 1000);
+  const places: [string, number, number, number, string?][] = [
+    ['cube.png', -24, -20, 48, 'cube3d'],
+    ['ball.png', 24, -20, 48, 'sphere3d'],
+    ['cardleft.png', -24, 20, 34],
+    ['cardright.png', 24, 20, 34],
+  ];
+  places.forEach(([name, x, y, scale, effect], i) => {
+    p = addAssets(p, [still(`t${i}`, name)], 0, i === 0 ? undefined : 0);
+    p = set(p, top(p), { x, y, scale });
+    if (effect) p = addEffect(p, top(p), effect);
+  });
+  const ids = p.clips.map((c) => c.id);
+  const turner = addNull(p);
+  p = linkTo(turner.project, ids, turner.id);
+  p = toggleKeyframe(p, turner.id, [{ prop: 'rotationY' }], 0);
+  p = setParam(p, turner.id, { prop: 'rotationY' }, 60, 90);
+  save({ ...p, id: 'smoke8', view: { playheadFrame: 30, pxPerSecond: 60 } }, 7);
+
+  p = addAssets(createProject('Smoke mask', { width: 1080, height: 1920, fps: 30 }, 1000), [still('m1', 'under.png')]);
+  p = addAssets(p, [still('m2', 'clover.png', 'media/clover.png')], 0, 90);
+  const cutter = top(p);
+  p = { ...p, clips: p.clips.map((c) => (c.id === cutter ? { ...c, mask: 'exclude' as const } : c)) };
+  p = addAssets(p, [still('m3', 'heart.png', 'media/still.png')], 0, 45);
+  p = set(p, top(p), { x: -18, y: 30 });
+  p = addEffect(p, top(p), 'shapemask');
+  const heart = p.clips[p.clips.length - 1]!.effects[0]!.id;
+  p = setParam(p, top(p), { effectId: heart, key: 'shape' }, 0, 2);
+  p = addAssets(p, [still('m4', 'tilted.png')], 0, 34);
+  p = set(p, top(p), { x: 24, y: -30 });
+  const tilted = top(p);
+  const holder = addNull(p);
+  p = linkTo(holder.project, [tilted], holder.id);
+  p = setParam(p, holder.id, { prop: 'rotationY' }, 0, 45);
+  save({ ...p, id: 'smoke9', view: { playheadFrame: 15, pxPerSecond: 60 } }, 8);
+}

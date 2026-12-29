@@ -301,6 +301,8 @@ export function Timeline(props: Props) {
                   const lifted = c.id === move?.id || c.id === held;
                   const ticked = checked.includes(c.id);
                   const title = c.name ?? asset?.name ?? '';
+                  // A layer used as a mask is marked, as it is not seen itself.
+                  const badge = c.mask === 'include' ? '◉ ' : c.mask === 'exclude' ? '◌ ' : '';
                   const sound = c.kind === 'audio';
                   const left = HANDLE + c.start * ppf;
                   const top = topOf(c.layer) + 2;
@@ -341,6 +343,7 @@ export function Timeline(props: Props) {
                         {!!c.groupId && <View pointerEvents="none" style={s.member} />}
                         <Text numberOfLines={1} style={[s.clipName, { fontSize: row >= 52 ? 13 : 11 }, row >= 44 && { top: 4 }]}>
                           {sound ? '♪ ' : ''}
+                          {badge}
                           {title} <Text style={s.clipTime}>{isControl(c) ? '' : `${(c.durationFrames / project.fps).toFixed(2)}s`}</Text>
                           {follows ? <Text style={s.follows}> ↳ {follows}</Text> : null}
                           {group ? <Text style={s.inGroup}> · {group}</Text> : null}

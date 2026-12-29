@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export type AssetKind = 'video' | 'image';
 export type Fps = 24 | 30 | 60;
@@ -40,6 +40,9 @@ export const TRANSFORM_DEFAULTS = {
   scaleX: 100,
   scaleY: 100,
   rotation: 0,
+  /** Tilting and turning in 3D, used by nulls and groups. */
+  rotationX: 0,
+  rotationY: 0,
   opacity: 100,
   anchorX: 0,
   anchorY: 0,
@@ -83,6 +86,8 @@ export interface Clip {
   durationFrames: number;
   transform: Transform;
   effects: Effect[];
+  /** Makes this layer a mask for the layers under it, instead of being drawn. */
+  mask?: 'include' | 'exclude';
   /** Silences the clip's own sound, in the preview and in exports. */
   muted?: boolean;
 }
@@ -179,6 +184,11 @@ export function parseProject(text: string): Project {
   if (data.schemaVersion === 5 && Array.isArray(data.clips)) {
     data.clips = data.clips.map((c) => ({ ...c, transform: { ...c.transform, z: c.transform?.z ?? still(0) } }));
     data.schemaVersion = 6;
+  }
+  // Version 7 added turning in 3D, and masks.
+  if (data.schemaVersion === 6 && Array.isArray(data.clips)) {
+    data.clips = data.clips.map((c) => ({ ...c, transform: { ...c.transform, rotationX: still(0), rotationY: still(0) } }));
+    data.schemaVersion = 7;
   }
   const ok =
     data.schemaVersion === SCHEMA_VERSION &&

@@ -25,7 +25,9 @@ test('every shader compiles and draws', async (t) => {
     let error = '';
     const effect = CK.RuntimeEffect.Make(shaderSource(def), (e: string) => (error = e));
     assert.ok(effect, `${def.type}: ${error}`);
-    const uniforms = [w, h, 0.5, ...def.params.map((q) => q.def)];
+    // 3D shapes also take which way they have been turned: straight on here.
+    const straight = def.category === '3D' ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : [];
+    const uniforms = [w, h, 0.5, ...def.params.map((q) => q.def), ...straight];
     assert.equal(effect.getUniformFloatCount(), uniforms.length, def.type);
     const paint = new CK.Paint();
     paint.setShader(effect.makeShaderWithChildren(uniforms, [gradient]));

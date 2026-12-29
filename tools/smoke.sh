@@ -279,6 +279,70 @@ if open 'Smoke 3d'; then
     fi
   fi
 fi
+# A null turning a cube, a sphere and two pictures in 3D.
+home
+if open 'Smoke turn'; then
+  shot 57-turned-3d
+  if tap 'Clip Null 1' && tap 'Move & Transform' && tap 'Rotate'; then
+    shot 58-turn-controls
+    if at=$(find_at 'Rotation dial'); then
+      read -r x y <<< "$at"
+      adb shell input swipe $((x + 130)) $y $x $((y + 130)) 900
+      sleep 4
+      shot 59-turned-more
+    else
+      failed=1
+    fi
+  fi
+fi
+
+# Masks: what they look like, that they export, and the panel that sets them.
+home
+if open 'Smoke mask'; then
+  shot 60-masks
+  if tap 'Export'; then
+    tap 'Export'
+    saved=''
+    for _ in $(seq 1 120); do
+      saved=$(adb shell 'ls "/sdcard/Movies/Rinse Motion/" 2>/dev/null' | tr -d '\r' | grep '^Smoke mask.*mp4$' | head -1)
+      [ -n "$saved" ] && break
+      sleep 5
+    done
+    sleep 5
+    if [ -n "$saved" ]; then
+      adb pull "/sdcard/Movies/Rinse Motion/$saved" shots/mask.mp4
+      ffmpeg -loglevel error -ss 0.5 -i shots/mask.mp4 -frames:v 1 shots/63-mask-video.png 2>/dev/null || true
+    else
+      echo 'The masked video was not exported'
+      failed=1
+    fi
+    tap 'Done'
+  fi
+  if tap 'Clip clover.png' && tap 'Mask'; then
+    shot 61-mask-panel
+    tap 'Layer mask Include' && sleep 4 && shot 62-mask-include
+    tap 'Back to clip tools'
+    tap 'Close clip tools'
+  fi
+  if tap 'Clip heart.png' && tap 'Mask'; then
+    shot 64-shape-mask
+  fi
+fi
+
+# Guide lines show while a finger is moving the layer.
+home
+if open 'Smoke still' && tap 'Clip still.png' && tap 'Move & Transform'; then
+  if at=$(find_at 'Trackpad'); then
+    read -r x y <<< "$at"
+    adb shell input swipe $x $y $((x + 150)) $((y - 60)) 8000 &
+    sleep 4
+    shot 65-guides
+    wait
+  else
+    failed=1
+  fi
+fi
+
 home
 shot 55-home-logo
 adb shell input keyevent 3

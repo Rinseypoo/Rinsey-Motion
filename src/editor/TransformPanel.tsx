@@ -19,13 +19,26 @@ const MODE_PROPS: Record<Mode, TransformProp[]> = {
   Move: ['x', 'y', 'z'],
   Scale: ['scaleX', 'scaleY'],
   Stretch: ['scaleX', 'scaleY'],
-  Rotate: ['rotation'],
+  Rotate: ['rotation', 'rotationY', 'rotationX'],
   Opacity: ['opacity'],
   Anchor: ['anchorX', 'anchorY'],
 };
 
-/** The settings a mode edits, which are keyframed together. Only nulls and groups have depth. */
-export const modeProps = (mode: Mode, clip: Clip): TransformProp[] => MODE_PROPS[mode].filter((p) => p !== 'z' || isControl(clip));
+/** Depth and turning in 3D, which only nulls and groups have. */
+const SPATIAL: TransformProp[] = ['z', 'rotationX', 'rotationY'];
+
+/** The settings a mode edits, which are keyframed together. */
+export const modeProps = (mode: Mode, clip: Clip): TransformProp[] => MODE_PROPS[mode].filter((p) => isControl(clip) || !SPATIAL.includes(p));
+
+/** The turns offered for a null or group. */
+const AXES: { prop: TransformProp; label: string }[] = [
+  { prop: 'rotationY', label: '3D Turn' },
+  { prop: 'rotationX', label: '3D Tilt' },
+  { prop: 'rotation', label: 'Spin' },
+];
+
+// Close to the middle or an edge of the screen, a dragged layer snaps onto it.
+const snap = (v: number) => [-50, 0, 50].find((mark) => Math.abs(v - mark) < 1.5) ?? v;
 
 const LIMITS: Record<TransformProp, [number, number]> = {
   x: [-300, 300],
@@ -34,6 +47,8 @@ const LIMITS: Record<TransformProp, [number, number]> = {
   scaleX: [1, 1000],
   scaleY: [1, 1000],
   rotation: [-3600, 3600],
+  rotationX: [-3600, 3600],
+  rotationY: [-3600, 3600],
   opacity: [0, 100],
   anchorX: [-100, 100],
   anchorY: [-100, 100],
@@ -57,9 +72,11 @@ interface Gesture {
  * Placing a layer. Move has a trackpad (two fingers also pinch to scale and twist to
  * rotate), Rotate has a dial, and the rest have rulers.
  */
-export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: Mode) => void }) {
+export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: Mode) => void; onMoving: (moving: boolean) => void }) {
   const { clip, at, mode, onMode: setMode } = props;
   const [padWidth, setPadWidth] = useState(300);
+  // A null starts on its 3D turn, and a group on its ordinary spin.
+  const [axis, setAxis] = useState<TransformProp>(clip.kind === 'null' ? 'rotationY' : 'rotation');
   const live = useRef({ props, padWidth });
   live.current = { props, padWidth };
   const gesture = useRef<Gesture | null>(null);
@@ -73,6 +90,7 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
     };
     const end = () => {
       gesture.current = null;
+      live.current.props.onMoving(false);
       live.current.props.onDone();
     };
     return PanResponder.create({
@@ -82,6 +100,7 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
       onPanResponderGrant: () => {
         const { clip: c, at: f } = live.current.props;
         gesture.current = { clip: c, frame: f, touches: 1, dx: 0, dy: 0, distance: 0, angle: 0, set: {} };
+        live.current.props.onMoving(true);
       },
       onPanResponderMove: (e, g) => {
         const start = gesture.current;
@@ -107,7 +126,7 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
         } else {
           const dx = ((g.dx - start.dx) / w) * 100;
           const dy = ((g.dy - start.dy) / w) * 100;
-          changes.push(['x', from('x') + dx], ['y', from('y') + dy * 0.5625]);
+          changes.push(['x', snap(from('x') + dx)], ['y', snap(from('y') + dy * 0.5625)]);
         }
         for (const [prop, v] of changes) start.set[prop] = clamp(prop, v);
         const all = Object.entries(start.set) as [TransformProp, number][];
@@ -146,8 +165,29 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
 
   const body = () => {
     switch (mode) {
-      case 'Rotate':
-        return <Dial value={value('rotation')} onChange={(v) => props.onLive(set([['rotation', v]]))} onDone={props.onDone} />;
+      case 'Rotate': {
+        const turning = isControl(clip) ? axis : 'rotation';
+        return (
+          <>
+            {isControl(clip) && (
+              <View style={s.row}>
+                {AXES.map((a) => (
+                  <Pressable
+                    key={a.prop}
+                    style={[s.nudge, a.prop === turning && s.axisOn]}
+                    onPress={() => setAxis(a.prop)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: a.prop === turning }}
+                    accessibilityLabel={a.label}>
+                    <Text style={s.text}>{a.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            <Dial key={turning} value={value(turning)} onChange={(v) => props.onLive(set([[turning, v]]))} onDone={props.onDone} />
+          </>
+        );
+      }
       case 'Scale':
         // Width leads and height keeps its proportion, so a stretched layer stays stretched.
         return (
@@ -246,6 +286,7 @@ const s = StyleSheet.create({
   crossV: { position: 'absolute', top: 0, bottom: 0, left: '50%', width: 1, backgroundColor: color.line },
   padHint: { color: color.dim, fontSize: 11, marginBottom: 6 },
   nudge: { minWidth: 44, height: 32, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: color.raised },
+  axisOn: { backgroundColor: color.accent },
   text: { color: color.text, fontSize: 14 },
   dim: { color: color.dim, fontSize: 12, fontVariant: ['tabular-nums'] },
 });
