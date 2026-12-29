@@ -39,6 +39,7 @@ The test build is signed with the template's debug key. It is not for the Play S
 - 3D nulls: turn or tilt a null and the layers linked to it swing and turn with it
 - Masks: include or exclude, as a shape cut into a layer or as a whole layer masking those under it
 - Guide lines and snapping to the middle and edges while moving a layer
+- Tap the number beside a slider, or in the middle of the rotate dial, to type it
 - Effect browser with previews, search and recent effects; saved presets
 - Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
 

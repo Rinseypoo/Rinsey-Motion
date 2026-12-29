@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { typedNumber } from '../src/core/anim';
 import { setParam } from '../src/core/edit';
 import { addNull, linkTo } from '../src/core/layers';
 import { applyMasks } from '../src/core/mask';
@@ -98,4 +99,11 @@ test('projects from before 3D turning still open', () => {
   const { p } = pair();
   const old = { ...p, schemaVersion: 6, clips: p.clips.map((c) => ({ ...c, transform: { ...c.transform, rotationX: undefined, rotationY: undefined } })) };
   assert.deepEqual(parseProject(JSON.stringify(old)).clips[0]!.transform.rotationY, { value: 0, keys: [] });
+});
+
+test('a typed number is kept within its limits', () => {
+  assert.equal(typedNumber(' 12.34 ', -300, 300), 12.34);
+  assert.equal(typedNumber('-25,5', -300, 300), -25.5);
+  assert.equal(typedNumber('5000', 0, 100), 100);
+  for (const bad of ['', '-', 'abc', '1.2.3']) assert.equal(typedNumber(bad, 0, 100), null, bad);
 });

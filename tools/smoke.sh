@@ -361,6 +361,35 @@ if open 'Smoke still' && tap 'Clip still.png' && tap 'Move & Transform'; then
   fi
 fi
 
+# Typing a number instead of sliding to it.
+type_into() {
+  tap "Type $1" || return 1
+  sleep 1
+  adb shell input text "$2"
+  sleep 1
+}
+home
+if open 'Smoke still' && tap 'Clip still.png' && tap 'Move & Transform'; then
+  if tap 'Opacity' && type_into 'Opacity' 40; then
+    shot 66-typing
+    tap 'Set' && shot 67-typed
+    if ! find_at '40.0%' >/dev/null; then
+      echo 'The typed opacity did not show'
+      failed=1
+    fi
+  fi
+  if tap 'Move' && type_into 'X' -25; then
+    tap 'Set' && shot 68-typed-x
+    if ! find_at 'X -25.0' >/dev/null; then
+      echo 'The typed X did not show'
+      failed=1
+    fi
+  fi
+  if tap 'Rotate' && type_into 'Rotation' 33; then
+    tap 'Set' && shot 69-typed-angle
+  fi
+fi
+
 home
 shot 55-home-logo
 adb shell input keyevent 3

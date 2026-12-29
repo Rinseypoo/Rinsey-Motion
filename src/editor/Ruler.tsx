@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { color, radius } from '../ui/theme';
+import { NumberEntry } from './NumberEntry';
 
 interface Props {
   value: number;
@@ -96,12 +97,21 @@ export function Ruler(props: Props) {
         </View>
         <View pointerEvents="none" style={[s.needle, { left: middle - 1 }]} />
       </View>
-      <View style={s.value}>
+      <NumberEntry
+        style={s.value}
+        label={props.label}
+        value={props.value}
+        min={props.min}
+        max={props.max}
+        onSubmit={(v) => {
+          props.onChange(v);
+          props.onDone?.();
+        }}>
         <Text numberOfLines={1} adjustsFontSizeToFit style={s.valueText}>
           {props.value.toFixed(digits)}
           {props.unit ?? ''}
         </Text>
-      </View>
+      </NumberEntry>
     </View>
   );
 }

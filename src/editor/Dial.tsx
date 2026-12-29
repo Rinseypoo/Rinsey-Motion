@@ -2,10 +2,14 @@ import React, { useRef, useState } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { color, radius } from '../ui/theme';
+import { NumberEntry } from './NumberEntry';
 
 interface Props {
   /** Degrees, clockwise. More than a full turn is allowed. */
   value: number;
+  /** What is being turned, and how far a typed angle may go either way. */
+  label: string;
+  limit: number;
   onChange: (v: number) => void;
   onDone: () => void;
 }
@@ -64,18 +68,30 @@ export function Dial(props: Props) {
   return (
     <View style={s.area} onLayout={(e) => setSize(Math.floor(Math.min(e.nativeEvent.layout.width, e.nativeEvent.layout.height)))}>
       {size > 0 && (
-        <View {...responder.panHandlers} style={{ width: size, height: size }} accessible accessibilityRole="adjustable" accessibilityLabel="Rotation dial">
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Svg width={size} height={size}>
-              <Circle cx={centre} cy={centre} r={r} stroke="#171925" strokeWidth={6} fill="none" />
-              {Math.abs(sweep) > 0.5 && <Path d={arc} stroke={ARC} strokeWidth={6} fill="none" />}
-              <Circle cx={knob.x} cy={knob.y} r={KNOB} fill={color.text} />
-            </Svg>
-            <View style={[StyleSheet.absoluteFill, s.middle]}>
-              <View style={s.box}>
-                <Text style={s.value}>{Math.round(props.value * 10) / 10}°</Text>
-              </View>
+        <View style={{ width: size, height: size }}>
+          <View {...responder.panHandlers} style={{ width: size, height: size }} accessible accessibilityRole="adjustable" accessibilityLabel="Rotation dial">
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Svg width={size} height={size}>
+                <Circle cx={centre} cy={centre} r={r} stroke="#171925" strokeWidth={6} fill="none" />
+                {Math.abs(sweep) > 0.5 && <Path d={arc} stroke={ARC} strokeWidth={6} fill="none" />}
+                <Circle cx={knob.x} cy={knob.y} r={KNOB} fill={color.text} />
+              </Svg>
             </View>
+          </View>
+          {/* Over the middle of the dial, so that tapping the number types it instead of turning. */}
+          <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.middle]}>
+            <NumberEntry
+              style={s.box}
+              label={props.label}
+              value={props.value}
+              min={-props.limit}
+              max={props.limit}
+              onSubmit={(v) => {
+                props.onChange(v);
+                props.onDone();
+              }}>
+              <Text style={s.value}>{Math.round(props.value * 10) / 10}°</Text>
+            </NumberEntry>
           </View>
         </View>
       )}

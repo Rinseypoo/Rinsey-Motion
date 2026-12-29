@@ -71,3 +71,11 @@ export function setCurve(a: Animated, frame: number, curve: Curve): Animated {
   const key = segmentKey(a, frame);
   return key ? { value: a.value, keys: insert(a.keys, { ...key, curve }) } : a;
 }
+
+/** A number typed by hand, kept within its limits. Null if it is not a number. */
+export function typedNumber(text: string, min: number, max: number): number | null {
+  // Some keyboards write the decimal point as a comma.
+  const written = text.trim().replace(',', '.');
+  const n = Number(written);
+  return written === '' || !Number.isFinite(n) ? null : Math.max(min, Math.min(max, n));
+}

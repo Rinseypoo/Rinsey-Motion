@@ -7,6 +7,7 @@ import { Clip, Project, TransformProp } from '../core/model';
 import { Icon, IconName } from '../ui/kit';
 import { color, radius } from '../ui/theme';
 import { Dial } from './Dial';
+import { NumberEntry } from './NumberEntry';
 import { PanelProps } from './panel';
 import { Ruler } from './Ruler';
 
@@ -184,7 +185,7 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
                 ))}
               </View>
             )}
-            <Dial key={turning} value={value(turning)} onChange={(v) => props.onLive(set([[turning, v]]))} onDone={props.onDone} />
+            <Dial key={turning} label={turning === 'rotation' ? 'Rotation' : AXES.find((a) => a.prop === turning)!.label} limit={LIMITS[turning][1]} value={value(turning)} onChange={(v) => props.onLive(set([[turning, v]]))} onDone={props.onDone} />
           </>
         );
       }
@@ -230,10 +231,22 @@ export function TransformPanel(props: PanelProps & { mode: Mode; onMode: (mode: 
       default:
         return (
           <>
-            <Text style={s.dim}>
-              X {value('x').toFixed(1)}   Y {value('y').toFixed(1)}
-              {isControl(clip) ? `   Z ${value('z').toFixed(1)}` : ''}
-            </Text>
+            <View style={s.row}>
+              {(['x', 'y'] as const).map((prop) => (
+                <NumberEntry
+                  key={prop}
+                  style={s.nudge}
+                  label={prop.toUpperCase()}
+                  value={value(prop)}
+                  min={LIMITS[prop][0]}
+                  max={LIMITS[prop][1]}
+                  onSubmit={(v) => props.onApply(set([[prop, v]]))}>
+                  <Text style={s.text}>
+                    {prop.toUpperCase()} {value(prop).toFixed(1)}
+                  </Text>
+                </NumberEntry>
+              ))}
+            </View>
             <View {...responder.panHandlers} style={s.pad} onLayout={(e) => setPadWidth(e.nativeEvent.layout.width)} accessibilityLabel="Trackpad">
               <View pointerEvents="none" style={s.crossH} />
               <View pointerEvents="none" style={s.crossV} />
@@ -288,5 +301,4 @@ const s = StyleSheet.create({
   nudge: { minWidth: 44, height: 32, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: color.raised },
   axisOn: { backgroundColor: color.accent },
   text: { color: color.text, fontSize: 14 },
-  dim: { color: color.dim, fontSize: 12, fontVariant: ['tabular-nums'] },
 });
