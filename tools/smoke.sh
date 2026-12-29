@@ -10,13 +10,16 @@ shot() { adb exec-out screencap -p > "shots/$1.png"; }
 # Reads what is on screen. A slow test phone can report its own home screen as hung and cover
 # the app with a dialog, which is answered before looking again.
 look() {
-  local wait
-  for _ in 1 2 3; do
+  local answer at
+  for _ in 1 2 3 4; do
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
     adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
     grep -q "isn't responding\|isn&apos;t responding" /tmp/ui.xml 2>/dev/null || return 0
-    wait=$(python3 tools/tap.py /tmp/ui.xml 'Wait') || return 0
-    adb shell input tap $wait
+    # The test phone's own home screen is not needed, so it is closed rather than waited for.
+    answer='Wait'
+    grep -q 'Pixel Launcher' /tmp/ui.xml && answer='Close app'
+    at=$(python3 tools/tap.py /tmp/ui.xml "$answer") || return 0
+    adb shell input tap $at
     sleep 5
   done
 }
