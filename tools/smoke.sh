@@ -47,7 +47,14 @@ sleep 6
 shot 02-home
 
 open() {
-  tap 'Saved Projects' && tap "$1" && sleep 6
+  tap 'Saved Projects' || return 1
+  # The list is longer than the screen, so it is scrolled until the project shows.
+  for _ in 1 2 3; do
+    find_at "$1" >/dev/null 2>&1 && break
+    adb shell input swipe 540 1800 540 700 500
+    sleep 2
+  done
+  tap "$1" && sleep 6
 }
 # Back closes panels, then the clip tools, then the editor.
 home() {
