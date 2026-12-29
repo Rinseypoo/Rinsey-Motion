@@ -2,13 +2,13 @@
   "expo": {
     "name": "Rinse Motion",
     "slug": "rinse-motion",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.rinsemotion.editor",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#000000" }
     },
     "ios": { "bundleIdentifier": "com.rinsemotion.editor", "supportsTablet": true },
