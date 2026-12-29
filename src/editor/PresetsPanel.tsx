@@ -74,7 +74,7 @@ export function PresetsPanel({ clip, onApply }: PanelProps) {
 
 const s = StyleSheet.create({
   root: { flex: 1, padding: 10, gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#272B3D', borderRadius: radius.s, paddingLeft: 12, paddingVertical: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: color.raised, borderWidth: 1, borderColor: color.line, borderRadius: radius.m, paddingLeft: 12, paddingVertical: 4 },
   name: { color: color.text, fontWeight: '700' },
   dim: { color: color.dim, fontSize: 12 },
 });

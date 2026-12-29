@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Project } from './src/core/model';
 import { EditorScreen } from './src/editor/EditorScreen';
-import { HomeScreen, HomeView } from './src/screens/HomeScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
 import { AssetsScreen, SettingsScreen } from './src/screens/LibraryScreens';
+import { Backdrop } from './src/ui/glass';
 import { color } from './src/ui/theme';
 
-type Route = { name: HomeView | 'assets' | 'settings' } | { name: 'editor'; project: Project };
+type Route = { name: 'home' | 'assets' | 'settings' } | { name: 'editor'; project: Project };
 
 export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'home' });
@@ -27,23 +28,25 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
-        {route.name === 'editor' ? (
-          <EditorScreen key={route.project.id} initial={route.project} onClose={home} />
-        ) : route.name === 'assets' ? (
-          <AssetsScreen onBack={home} />
-        ) : route.name === 'settings' ? (
-          <SettingsScreen onBack={home} />
-        ) : (
-          <HomeScreen
-            view={route.name}
-            onView={(name) => setRoute({ name })}
-            onOpen={(project) => setRoute({ name: 'editor', project })}
-            onAssets={() => setRoute({ name: 'assets' })}
-            onSettings={() => setRoute({ name: 'settings' })}
-          />
-        )}
-      </SafeAreaView>
+      {/* Behind the safe area, so the light runs under the status bar too. */}
+      <View style={{ flex: 1, backgroundColor: color.bg }}>
+        <Backdrop />
+        <SafeAreaView style={{ flex: 1 }}>
+          {route.name === 'editor' ? (
+            <EditorScreen key={route.project.id} initial={route.project} onClose={home} />
+          ) : route.name === 'assets' ? (
+            <AssetsScreen onBack={home} />
+          ) : route.name === 'settings' ? (
+            <SettingsScreen onBack={home} />
+          ) : (
+            <HomeScreen
+              onOpen={(project) => setRoute({ name: 'editor', project })}
+              onAssets={() => setRoute({ name: 'assets' })}
+              onSettings={() => setRoute({ name: 'settings' })}
+            />
+          )}
+        </SafeAreaView>
+      </View>
     </SafeAreaProvider>
   );
 }

@@ -13,7 +13,7 @@ import { importMedia } from '../platform/importMedia';
 import { library, mediaUri, projects } from '../platform/services';
 import { AssetRow } from '../screens/LibraryScreens';
 import { Button, Header, Icon, IconButton, IconName, RenameSheet, Sheet, s as kit } from '../ui/kit';
-import { color, radius } from '../ui/theme';
+import { color, glass, glow, radius } from '../ui/theme';
 import { ClipMenu, Tool } from './ClipMenu';
 import { CurveEditor } from './CurveEditor';
 import { EffectBrowser } from './EffectBrowser';
@@ -639,21 +639,22 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
 const BOX_HEIGHT = 224;
 
 const s = StyleSheet.create({
-  transport: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
-  time: { color: color.text, textAlign: 'center', fontSize: 12, fontVariant: ['tabular-nums'], marginTop: -4 },
+  transport: { ...glass, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginHorizontal: 8, borderRadius: radius.pill },
+  time: { color: color.dim, textAlign: 'center', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'], marginVertical: 1 },
   error: { color: color.danger, paddingHorizontal: 16, fontSize: 12 },
   lower: { height: TIMELINE_HEIGHT + BOX_HEIGHT },
-  box: { height: BOX_HEIGHT, backgroundColor: '#1B1E2C' },
+  box: { ...glass, height: BOX_HEIGHT, marginHorizontal: 4, borderRadius: radius.m, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, overflow: 'hidden' },
   add: { position: 'absolute', right: 14, bottom: 12, alignItems: 'flex-end', gap: 8 },
-  addItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 140, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.s, backgroundColor: '#272B3D' },
-  fab: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent },
+  // These float over the timeline, so they are solid enough to read.
+  addItem: { ...glass, backgroundColor: 'rgba(32,27,52,0.95)', flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 140, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.pill },
+  fab: { width: 54, height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent, ...glow },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 8 },
-  column: { width: 48, borderRightWidth: 1, borderRightColor: color.bg, alignItems: 'center', justifyContent: 'space-evenly' },
+  column: { width: 48, borderRightWidth: 1, borderRightColor: color.line, alignItems: 'center', justifyContent: 'space-evenly' },
   side: { width: 44, height: 36, alignItems: 'center', justifyContent: 'center' },
-  arrange: { width: 96, height: 76, gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: '#272B3D' },
+  arrange: { ...glass, width: 96, height: 76, gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.m },
   arrangeAll: { flexGrow: 1, justifyContent: 'center', padding: 8 },
-  bar: { position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, borderRadius: radius.m, backgroundColor: '#272B3D' },
+  bar: { ...glass, backgroundColor: 'rgba(32,27,52,0.95)', position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, borderRadius: radius.l },
   count: { flex: 1, color: color.text, fontWeight: '700', textAlign: 'center' },
   act: { minWidth: 58, height: 50, gap: 2, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, paddingHorizontal: 4 },
-  export: { backgroundColor: color.accent, borderRadius: radius.s, paddingHorizontal: 14, paddingVertical: 8 },
+  export: { backgroundColor: color.accent, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 9, ...glow },
 });

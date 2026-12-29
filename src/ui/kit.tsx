@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { color, radius } from './theme';
+import { color, glass, glow, radius } from './theme';
 
 const ICONS = {
   play: 'M7 4.5v15l12-7.5z',
@@ -103,7 +103,9 @@ export function Button(props: { title: string; onPress: () => void; primary?: bo
 export function Header({ title, onBack, right }: { title: string; onBack: () => void; right?: React.ReactNode }) {
   return (
     <View style={s.header}>
-      <IconButton icon="back" label="Back" onPress={onBack} />
+      <View style={s.back}>
+        <IconButton icon="back" label="Back" onPress={onBack} />
+      </View>
       <Text numberOfLines={1} style={s.headerTitle}>
         {title}
       </Text>
@@ -163,20 +165,22 @@ export function RenameSheet(props: {
 }
 
 export const s = StyleSheet.create({
-  iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.s },
+  iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.pill },
+  back: { ...glass, borderRadius: radius.pill },
   caption: { color: color.dim, fontSize: 11, marginTop: 3 },
   pressed: { backgroundColor: color.raised },
   disabled: { opacity: 0.3 },
-  button: { backgroundColor: color.raised, borderRadius: radius.m, paddingVertical: 13, paddingHorizontal: 18, alignItems: 'center' },
-  primary: { backgroundColor: color.accent },
+  button: { ...glass, borderRadius: radius.pill, paddingVertical: 13, paddingHorizontal: 18, alignItems: 'center' },
+  primary: { backgroundColor: color.accent, ...glow },
   buttonText: { color: color.text, fontSize: 15, fontWeight: '600' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 6 },
   headerTitle: { flex: 1, color: color.text, fontSize: 18, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingVertical: 9, paddingHorizontal: 15, borderRadius: radius.s, backgroundColor: color.raised, borderWidth: 1, borderColor: color.line },
-  chipOn: { backgroundColor: color.accent, borderColor: color.accent },
+  chip: { ...glass, paddingVertical: 9, paddingHorizontal: 15, borderRadius: radius.pill },
+  chipOn: { backgroundColor: color.accent, borderColor: color.accentSoft, borderTopColor: '#C4B5FD' },
   backdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.7)' },
-  sheet: { backgroundColor: color.surface, borderRadius: radius.m, padding: 18, gap: 12, maxHeight: '90%', borderWidth: 1, borderColor: color.line },
+  // Nearly solid: what is written on a popup has to read over whatever is behind it.
+  sheet: { ...glass, backgroundColor: 'rgba(24,20,40,0.97)', borderRadius: radius.l, padding: 18, gap: 12, maxHeight: '90%' },
   sheetTitle: { color: color.text, fontSize: 18, fontWeight: '700' },
-  input: { backgroundColor: color.raised, color: color.text, borderRadius: radius.s, padding: 12, fontSize: 16 },
+  input: { ...glass, color: color.text, borderRadius: radius.s, padding: 12, fontSize: 16 },
 });

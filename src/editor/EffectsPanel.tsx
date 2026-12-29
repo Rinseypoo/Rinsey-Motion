@@ -116,9 +116,9 @@ export function EffectsPanel(props: Props) {
 const s = StyleSheet.create({
   root: { padding: 10, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  add: { paddingVertical: 13, alignItems: 'center', borderRadius: radius.s, backgroundColor: TILE },
+  add: { paddingVertical: 13, alignItems: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(139,92,246,0.3)', borderWidth: 1, borderColor: color.accentSoft },
   addText: { color: color.text, fontSize: 17 },
-  effect: { backgroundColor: TILE, borderRadius: radius.s, padding: 8, gap: 4 },
+  effect: { backgroundColor: TILE, borderWidth: 1, borderColor: color.line, borderRadius: radius.m, padding: 8, gap: 4 },
   name: { flex: 1, color: color.text, fontSize: 13, fontWeight: '600' },
   param: { borderRadius: radius.s, paddingHorizontal: 4, borderWidth: 1, borderColor: 'transparent' },
   focused: { borderColor: color.cyan },

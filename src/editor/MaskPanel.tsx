@@ -120,7 +120,7 @@ const s = StyleSheet.create({
   title: { color: color.text, fontSize: 12, fontWeight: '700' },
   dim: { color: color.dim, fontSize: 11 },
   chips: { flexDirection: 'row', gap: 4 },
-  chip: { flex: 1, height: 34, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: color.raised },
+  chip: { flex: 1, height: 34, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: color.raised, borderWidth: 1, borderColor: color.line },
   chipOn: { backgroundColor: color.accent },
   chipText: { color: color.text, fontSize: 12 },
 });

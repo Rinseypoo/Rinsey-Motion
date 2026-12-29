@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, IconName } from '../ui/kit';
-import { color, radius } from '../ui/theme';
+import { color, glass, radius } from '../ui/theme';
 
 export type Tool = 'color' | 'frame' | 'opacity' | 'transform' | 'arrange' | 'presets' | 'effects' | 'mask';
 
@@ -94,16 +94,16 @@ export function ClipMenu(props: Props) {
   );
 }
 
-export const TILE = '#272B3D';
+export const TILE = glass.backgroundColor;
 
 const s = StyleSheet.create({
   root: { flex: 1, padding: 10, gap: 8 },
   top: { flexDirection: 'row', gap: 8, height: 46 },
   cuts: { flex: 1, flexDirection: 'row', gap: 2, borderRadius: radius.s, overflow: 'hidden' },
-  small: { width: 50, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: TILE },
+  small: { ...glass, width: 50, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s },
   grouped: { flex: 1, width: undefined, borderRadius: 0 },
   row: { flex: 1, flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radius.s, backgroundColor: TILE, paddingHorizontal: 4 },
+  tile: { ...glass, flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radius.m, paddingHorizontal: 4 },
   label: { color: color.text, fontSize: 12 },
   pressed: { opacity: 0.6 },
   off: { opacity: 0.3 },

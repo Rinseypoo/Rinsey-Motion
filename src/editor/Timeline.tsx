@@ -420,7 +420,7 @@ export function Timeline(props: Props) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, overflow: 'hidden', backgroundColor: color.surface },
+  root: { flex: 1, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.03)', borderTopWidth: 1, borderColor: color.line },
   ruler: { height: RULER },
   tick: { position: 'absolute', top: 5, color: color.dim, fontSize: 10 },
   clip: { position: 'absolute', borderRadius: radius.s, overflow: 'hidden', borderWidth: 1, borderColor: color.bg },

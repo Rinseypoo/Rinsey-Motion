@@ -5,7 +5,7 @@ import { setParam } from '../core/edit';
 import { isControl } from '../core/layers';
 import { Clip, Project, TransformProp } from '../core/model';
 import { Icon, IconName } from '../ui/kit';
-import { color, radius } from '../ui/theme';
+import { color, glass, radius } from '../ui/theme';
 import { Dial } from './Dial';
 import { NumberEntry } from './NumberEntry';
 import { PanelProps } from './panel';
@@ -289,16 +289,16 @@ const s = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
   body: { flex: 1, padding: 8, gap: 6 },
   rulers: { flex: 1, justifyContent: 'center', gap: 14 },
-  modes: { width: 48, borderLeftWidth: 1, borderLeftColor: color.bg, alignItems: 'center', justifyContent: 'space-evenly' },
+  modes: { width: 48, borderLeftWidth: 1, borderLeftColor: color.line, alignItems: 'center', justifyContent: 'space-evenly' },
   animated: { position: 'absolute', right: 4, top: 4, width: 6, height: 6, backgroundColor: color.cyan, transform: [{ rotate: '45deg' }] },
   mode: { width: 42, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s },
-  modeOn: { backgroundColor: '#161722' },
+  modeOn: { ...glass, backgroundColor: 'rgba(139,92,246,0.28)' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  pad: { flex: 1, minHeight: 90, borderRadius: radius.m, backgroundColor: color.raised, borderWidth: 1, borderColor: color.line, justifyContent: 'flex-end', alignItems: 'center' },
+  pad: { ...glass, flex: 1, minHeight: 90, borderRadius: radius.m, justifyContent: 'flex-end', alignItems: 'center' },
   crossH: { position: 'absolute', left: 0, right: 0, top: '50%', height: 1, backgroundColor: color.line },
   crossV: { position: 'absolute', top: 0, bottom: 0, left: '50%', width: 1, backgroundColor: color.line },
   padHint: { color: color.dim, fontSize: 11, marginBottom: 6 },
-  nudge: { minWidth: 44, height: 32, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, backgroundColor: color.raised },
+  nudge: { ...glass, minWidth: 44, height: 32, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
   axisOn: { backgroundColor: color.accent },
   text: { color: color.text, fontSize: 14 },
 });

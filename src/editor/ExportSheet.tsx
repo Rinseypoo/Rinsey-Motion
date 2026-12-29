@@ -5,6 +5,7 @@ import { FPS_OPTIONS } from '../core/canvas';
 import { Project } from '../core/model';
 import { canExport, exportVideo } from '../platform/exporter';
 import { Button, Chips } from '../ui/kit';
+import { Backdrop } from '../ui/glass';
 import { color, radius } from '../ui/theme';
 
 type State =
@@ -50,6 +51,7 @@ export function ExportSheet({ project, onClose }: { project: Project; onClose: (
   return (
     <Modal visible animationType="slide" onRequestClose={back}>
       <View style={s.root}>
+        <Backdrop />
         <Text style={s.title}>Export video</Text>
         {state.name === 'choose' && (
           <>

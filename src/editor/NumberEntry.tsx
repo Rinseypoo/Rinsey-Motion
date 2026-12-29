@@ -70,7 +70,8 @@ function Entry(props: Props & { onClose: () => void }) {
 }
 
 const s = StyleSheet.create({
-  tappable: { borderWidth: 1, borderColor: color.accentSoft },
+  // All four sides, as a pane of glass sets its top edge apart.
+  tappable: { borderWidth: 1, borderColor: color.accentSoft, borderTopColor: color.accentSoft },
   range: { color: color.dim, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { flex: 1, fontSize: 22, textAlign: 'center' },

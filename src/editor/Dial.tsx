@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { color, radius } from '../ui/theme';
+import { color, glass, radius } from '../ui/theme';
 import { NumberEntry } from './NumberEntry';
 
 interface Props {
@@ -72,7 +72,7 @@ export function Dial(props: Props) {
           <View {...responder.panHandlers} style={{ width: size, height: size }} accessible accessibilityRole="adjustable" accessibilityLabel="Rotation dial">
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <Svg width={size} height={size}>
-                <Circle cx={centre} cy={centre} r={r} stroke="#171925" strokeWidth={6} fill="none" />
+                <Circle cx={centre} cy={centre} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth={6} fill="none" />
                 {Math.abs(sweep) > 0.5 && <Path d={arc} stroke={ARC} strokeWidth={6} fill="none" />}
                 <Circle cx={knob.x} cy={knob.y} r={KNOB} fill={color.text} />
               </Svg>
@@ -102,6 +102,6 @@ export function Dial(props: Props) {
 const s = StyleSheet.create({
   area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   middle: { alignItems: 'center', justifyContent: 'center' },
-  box: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.s, backgroundColor: '#343853' },
+  box: { ...glass, paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.m },
   value: { color: ARC, fontSize: 30, fontVariant: ['tabular-nums'] },
 });

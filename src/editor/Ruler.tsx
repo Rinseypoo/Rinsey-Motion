@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
-import { color, radius } from '../ui/theme';
+import { color, glass, radius } from '../ui/theme';
 import { NumberEntry } from './NumberEntry';
 
 interface Props {
@@ -118,10 +118,10 @@ export function Ruler(props: Props) {
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { width: 58, height: HEIGHT, borderRadius: radius.s, backgroundColor: '#161722', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  name: { ...glass, width: 58, height: HEIGHT, borderRadius: radius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   nameText: { color: color.text, fontSize: 11, textAlign: 'center' },
   tape: { flex: 1, height: HEIGHT, overflow: 'hidden' },
   needle: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: NEEDLE },
-  value: { width: 72, height: HEIGHT, borderRadius: radius.s, backgroundColor: '#272B3D', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  value: { ...glass, width: 72, height: HEIGHT, borderRadius: radius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   valueText: { color: color.text, fontSize: 15, fontVariant: ['tabular-nums'] },
 });

@@ -113,7 +113,7 @@ export function CurveEditor(props: PanelProps & { targets: Target[]; title: stri
 
 const s = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 8, gap: 6 },
-  preset: { paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center', borderRadius: radius.s, backgroundColor: color.raised },
+  preset: { paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center', borderRadius: radius.pill, backgroundColor: color.raised, borderWidth: 1, borderColor: color.line },
   presetText: { color: color.text, fontSize: 13, fontWeight: '600' },
   title: { color: color.text, fontWeight: '700' },
   body: { flex: 1, gap: 8 },

@@ -5,7 +5,8 @@ import { Category, EFFECTS, EffectDef, effectDef } from '../core/effects';
 import { readList, writeList } from '../core/presets';
 import { store } from '../platform/services';
 import { IconButton } from '../ui/kit';
-import { color, radius } from '../ui/theme';
+import { Backdrop } from '../ui/glass';
+import { color, glass, radius } from '../ui/theme';
 import { EffectThumbnail } from './thumbnails';
 
 const CATEGORIES: { id: Category; name: string; cover: string }[] = [
@@ -74,6 +75,7 @@ export function EffectBrowser({ onClose, onPick }: Props) {
     <Modal visible animationType="slide" onRequestClose={back}>
       {/* A modal is its own window, so it has to work out the status bar space again. */}
       <SafeAreaProvider>
+        <Backdrop />
         <SafeAreaView style={s.root}>
           <View style={s.head}>
             <IconButton icon={category || query !== null ? 'back' : 'close'} label="Close effect browser" onPress={back} />
@@ -122,8 +124,8 @@ export function EffectBrowser({ onClose, onPick }: Props) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1A1C28' },
-  head: { flexDirection: 'row', alignItems: 'center', padding: 8, backgroundColor: '#272B3D' },
+  root: { flex: 1 },
+  head: { ...glass, flexDirection: 'row', alignItems: 'center', padding: 6, marginHorizontal: 8, marginTop: 6, borderRadius: radius.pill },
   title: { flex: 1, textAlign: 'center', color: color.text, fontSize: 20, fontWeight: '600' },
   search: { flex: 1, color: color.text, fontSize: 16, paddingVertical: 6, paddingHorizontal: 10 },
   section: { color: color.text, fontSize: 17, fontWeight: '700' },
@@ -131,7 +133,7 @@ const s = StyleSheet.create({
   name: { color: color.text, fontSize: 11, textAlign: 'center', marginTop: 4 },
   dim: { color: color.dim },
   categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  category: { flexBasis: '48%', flexGrow: 1, height: 92, borderRadius: radius.s, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#12131C' },
+  category: { ...glass, flexBasis: '48%', flexGrow: 1, height: 92, borderRadius: radius.m, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   cover: { position: 'absolute', opacity: 0.35 },
   categoryName: { color: color.text, fontSize: 15, fontWeight: '800', textAlign: 'center' },
   count: { color: color.text, fontSize: 11, marginTop: 2 },

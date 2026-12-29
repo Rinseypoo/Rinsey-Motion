@@ -4,7 +4,7 @@ import { Asset, Canvas } from '../core/model';
 import { importMedia } from '../platform/importMedia';
 import { library, mediaUri, projects, settings } from '../platform/services';
 import { Button, Header, Icon, IconButton } from '../ui/kit';
-import { color, radius } from '../ui/theme';
+import { color, glass, radius } from '../ui/theme';
 import { CanvasPicker } from './CanvasPicker';
 
 export function AssetRow({ asset, onPress, onDelete }: { asset: Asset; onPress?: () => void; onDelete?: () => void }) {
@@ -110,7 +110,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
 const s = StyleSheet.create({
   page: { padding: 16, gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: color.surface, borderRadius: radius.m, padding: 10 },
+  row: { ...glass, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.m, padding: 10 },
   thumb: { width: 48, height: 48, borderRadius: radius.s, overflow: 'hidden', backgroundColor: color.raised, alignItems: 'center', justifyContent: 'center' },
   name: { color: color.text, fontSize: 15, fontWeight: '600' },
   meta: { color: color.dim, fontSize: 12, marginTop: 2 },

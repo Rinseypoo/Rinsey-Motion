@@ -43,11 +43,30 @@ adb shell "chown -R $owner $FILES && restorecon -R $FILES"
 adb shell am start -W -n $PKG/.MainActivity
 sleep 6
 shot 02-home
+adb shell input swipe 540 1800 540 600 500
+sleep 3
+shot 02-home-projects
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity
+sleep 6
+if tap 'Templates'; then
+  shot 02-home-templates
+  tap 'Projects'
+fi
+if tap 'Settings'; then
+  shot 02-settings
+  adb shell input keyevent 4
+  sleep 2
+fi
+if tap 'Media'; then
+  shot 02-media
+  adb shell input keyevent 4
+  sleep 2
+fi
 
 open() {
-  tap 'Saved Projects' || return 1
-  # The list is longer than the screen, so it is scrolled until the project shows.
-  for _ in 1 2 3; do
+  # The projects run past the bottom of the screen, so they are scrolled until this one shows.
+  for _ in 1 2 3 4 5; do
     find_at "$1" >/dev/null 2>&1 && break
     adb shell input swipe 540 1800 540 700 500
     sleep 2
@@ -58,7 +77,8 @@ open() {
 home() {
   for _ in 1 2 3 4 5 6; do
     look
-    python3 tools/tap.py /tmp/ui.xml 'Saved Projects' >/dev/null 2>&1 && return 0
+    # Only the home screen has the Media button.
+    python3 tools/tap.py /tmp/ui.xml 'Media' >/dev/null 2>&1 && return 0
     adb shell input keyevent 4
     sleep 2
   done
