@@ -7,9 +7,21 @@ mkdir -p shots
 failed=0
 
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
+# Reads what is on screen. A slow test phone can report its own home screen as hung and cover
+# the app with a dialog, which is answered before looking again.
+look() {
+  local wait
+  for _ in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+    grep -q "isn't responding\|isn&apos;t responding" /tmp/ui.xml 2>/dev/null || return 0
+    wait=$(python3 tools/tap.py /tmp/ui.xml 'Wait') || return 0
+    adb shell input tap $wait
+    sleep 5
+  done
+}
 tap() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  look
   local at
   if ! at=$(python3 tools/tap.py /tmp/ui.xml "$1"); then failed=1; shot "missing-${1// /_}"; return 1; fi
   adb shell input tap $at
@@ -22,6 +34,7 @@ adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 sleep 8
+look
 shot 01-first-launch
 
 adb root && sleep 4
@@ -39,8 +52,7 @@ open() {
 # Back closes panels, then the clip tools, then the editor.
 home() {
   for _ in 1 2 3 4 5 6; do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+    look
     python3 tools/tap.py /tmp/ui.xml 'Saved Projects' >/dev/null 2>&1 && return 0
     adb shell input keyevent 4
     sleep 2
@@ -49,8 +61,7 @@ home() {
 }
 # Prints the centre of an element without tapping it.
 find_at() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  look
   python3 tools/tap.py /tmp/ui.xml "$1"
 }
 
