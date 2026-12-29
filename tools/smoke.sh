@@ -29,8 +29,6 @@ tap() {
 }
 
 adb install -r apk/app-release.apk || exit 1
-# A slow test phone can report its own home screen as hung and cover the app with the dialog.
-adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 sleep 8
