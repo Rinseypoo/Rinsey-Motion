@@ -68,11 +68,13 @@ if tap 'Media'; then
 fi
 
 open() {
-  # The projects run past the bottom of the screen, so they are scrolled until this one shows.
-  for _ in 1 2 3 4 5; do
-    find_at "$1" >/dev/null 2>&1 && break
-    adb shell input swipe 540 1800 540 700 500
-    sleep 2
+  local at
+  # Scrolled until the name is clear of the bar at the bottom. A name below the bottom of the
+  # list is still reported, where tapping it would hit the bar instead.
+  for _ in 1 2 3 4 5 6 7 8; do
+    if at=$(find_at "$1" 2>/dev/null) && (( ${at#* } < 2000 )); then break; fi
+    adb shell input swipe 540 1700 540 1100 1000
+    sleep 3
   done
   tap "$1" && sleep 6
 }
