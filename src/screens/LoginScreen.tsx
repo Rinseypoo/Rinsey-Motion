@@ -81,7 +81,8 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
       </View>
       <View style={s.glow}>
         <View style={s.card}>
-          <Sheen />
+          {/* Drawn afresh when a message changes the height, or it stops short of the bottom. */}
+          <Sheen key={`${creating}-${!!problem}`} />
           <Text style={s.title}>{creating ? 'Create your account' : 'Welcome back'}</Text>
           {field('Username', name, setName, false, false)}
           {field('Password', password, setPassword, true, !creating)}
