@@ -31,12 +31,29 @@ tap() {
   sleep 2
 }
 
+# Prints the centre of an element without tapping it.
+find_at() {
+  look
+  python3 tools/tap.py /tmp/ui.xml "$1"
+}
+
 adb install -r apk/app-release.apk || exit 1
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 sleep 8
 look
 shot 01-first-launch
+
+# The first thing the app asks for is an account. Enter on the last box sends it.
+enter_into() {
+  tap "$1" || return 1
+  adb shell input text "$2"
+  sleep 1
+}
+enter_into 'Username' tester && enter_into 'Password' secret1 && enter_into 'Confirm password' secret1
+adb shell input keyevent 66
+sleep 4
+shot 01-signed-up
 
 adb root && sleep 4
 adb shell am force-stop $PKG
@@ -58,8 +75,29 @@ if tap 'Templates'; then
 fi
 if tap 'Settings'; then
   shot 02-settings
-  adb shell input keyevent 4
-  sleep 2
+  # Out, refused with the wrong password, and back in with the right one.
+  if tap 'Log out'; then
+    shot 02-login
+    enter_into 'Username' tester && enter_into 'Password' wrongpass
+    adb shell input keyevent 66
+    sleep 4
+    shot 02-login-wrong
+    if ! find_at 'That username and password do not match.' >/dev/null; then
+      echo 'A wrong password was not refused'
+      failed=1
+    fi
+    # The box still holds the wrong password, which is rubbed out from its end.
+    tap 'Password'
+    adb shell input keyevent 123
+    adb shell input keyevent $(printf '67 %.0s' $(seq 1 12))
+    adb shell input text secret1
+    adb shell input keyevent 66
+    sleep 4
+    shot 02-logged-in
+  else
+    adb shell input keyevent 4
+    sleep 2
+  fi
 fi
 if tap 'Media'; then
   shot 02-media
@@ -88,11 +126,6 @@ home() {
     sleep 2
   done
   failed=1
-}
-# Prints the centre of an element without tapping it.
-find_at() {
-  look
-  python3 tools/tap.py /tmp/ui.xml "$1"
 }
 
 open 'Smoke still' && shot 03-still-tiles

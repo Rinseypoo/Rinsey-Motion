@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Asset, Canvas } from '../core/model';
 import { importMedia } from '../platform/importMedia';
-import { library, mediaUri, projects, settings } from '../platform/services';
+import { accounts, library, mediaUri, projects, settings } from '../platform/services';
 import { Button, Header, Icon, IconButton } from '../ui/kit';
 import { color, glass, radius } from '../ui/theme';
 import { CanvasPicker } from './CanvasPicker';
@@ -86,7 +86,7 @@ export function AssetsScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ onBack, onSignOut }: { onBack: () => void; onSignOut: () => void }) {
   const [canvas, setCanvas] = useState<Canvas>(() => settings.load().defaultCanvas);
   const change = (defaultCanvas: Canvas) => {
     setCanvas(defaultCanvas);
@@ -103,6 +103,18 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <Text style={s.name}>Defaults for new projects</Text>
         <CanvasPicker value={canvas} onChange={change} />
         <Text style={s.meta}>Projects save automatically on this device.</Text>
+        <Text style={[s.name, { marginTop: 12 }]}>Account</Text>
+        <Text style={s.meta}>Signed in as {accounts.load()?.name}</Text>
+        <Button
+          title="Log out"
+          onPress={() => {
+            try {
+              onSignOut();
+            } catch (e) {
+              Alert.alert('Could not log out', String(e));
+            }
+          }}
+        />
       </ScrollView>
     </View>
   );

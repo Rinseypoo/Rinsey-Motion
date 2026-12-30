@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { AccountStore } from '../core/account';
 import { FileStore, MediaLibrary, ProjectRepository, SettingsStore } from '../core/storage';
 
 const fileAt = (p: string) => new File(Paths.document, ...p.split('/'));
@@ -38,5 +39,6 @@ export const store: FileStore = {
 export const projects = new ProjectRepository(store);
 export const library = new MediaLibrary(store);
 export const settings = new SettingsStore(store);
+export const accounts = new AccountStore(store);
 
 export const mediaUri = (relative: string) => fileAt(relative).uri;

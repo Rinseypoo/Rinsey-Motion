@@ -34,14 +34,14 @@ function isJson(text: string | null): boolean {
  * Crash-safe JSON: the new content goes to .tmp, the old file is kept as .bak,
  * then .tmp replaces the file. A crash at any step leaves a readable copy.
  */
-function writeSafe(fs: FileStore, path: string, text: string): void {
+export function writeSafe(fs: FileStore, path: string, text: string): void {
   fs.write(`${path}.tmp`, text);
   // Never overwrite a good backup with a damaged file.
   if (isJson(fs.read(path))) fs.copy(path, `${path}.bak`);
   fs.move(`${path}.tmp`, path);
 }
 
-function readCandidates<T>(fs: FileStore, path: string, parse: (text: string) => T): { values: T[]; error?: unknown } {
+export function readCandidates<T>(fs: FileStore, path: string, parse: (text: string) => T): { values: T[]; error?: unknown } {
   const values: T[] = [];
   let error: unknown;
   for (const candidate of [path, `${path}.tmp`, `${path}.bak`]) {
