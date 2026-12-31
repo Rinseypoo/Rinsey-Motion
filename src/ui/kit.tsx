@@ -11,6 +11,7 @@ const ICONS = {
   anchor: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 10a2 2 0 100 4 2 2 0 000-4z',
   link: 'M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1',
   check: 'M5 12l5 5 9-10',
+  shapes: 'M7 3a4 4 0 100 8 4 4 0 000-8zM13 13h8v8h-8zM7 13l4 8H3zM17 3l4 7h-8z',
   null: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 9v6M9 12h6',
   group: 'M4 4h11v11H4zM9 9h11v11H9z',
   ungroup: 'M3 3h8v8H3zM13 13h8v8h-8z',

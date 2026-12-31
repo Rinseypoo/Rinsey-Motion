@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Project } from '../core/model';
 import { ProjectEntry } from '../core/storage';
 import { formatTime, totalFrames } from '../core/timeline';
+import { ShapeGlyph } from '../editor/ShapePicker';
 import { useVideoThumb } from '../editor/videoThumb';
 import { mediaUri } from '../platform/services';
 import { Icon } from '../ui/kit';
@@ -16,7 +17,14 @@ export function ProjectPicture({ project, fit = 'cover' }: { project: Project | 
   const video = still ? undefined : assets.find((a) => a?.kind === 'video');
   const frame = useVideoThumb(video ? mediaUri(video.file) : null);
   const uri = still ? mediaUri(still.file) : frame?.uri;
-  return uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode={fit} /> : null;
+  if (uri) return <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode={fit} />;
+  // A project made of shapes alone is known by its first one.
+  const shape = still || video ? undefined : project?.clips.find((c) => c.shape);
+  return shape ? (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+      <ShapeGlyph shape={shape.shape!} fill={shape.fill} size={64} />
+    </View>
+  ) : null;
 }
 
 /** "9:16 · 1080p · 30 fps" */

@@ -1,5 +1,6 @@
 import { isControl, isPicture, membersOf, nextName } from './layers';
 import { Asset, Clip, Project, defaultTransform, newId, still } from './model';
+import { SHAPE_FILL, shapeName } from './shapes';
 
 /** Pure edit operations. Each returns a new project, or the same object if nothing changed. */
 
@@ -68,6 +69,26 @@ export function addAssets(p: Project, assets: Asset[], at = totalFrames(p), scal
     start += durationFrames;
   }
   return { ...p, assets: map, clips };
+}
+
+/** Puts a shape on a new layer above the others, at half the screen's width. */
+export function addShape(p: Project, shape: string, at: number): { project: Project; id: string } {
+  const transform = defaultTransform();
+  transform.scaleX = still(50);
+  transform.scaleY = still(50);
+  const added: Clip = {
+    id: newId('clip'),
+    assetId: '',
+    shape,
+    fill: SHAPE_FILL,
+    name: shapeName(shape),
+    start: Math.max(0, Math.round(at)),
+    inFrame: 0,
+    durationFrames: IMAGE_DEFAULT_SECONDS * p.fps,
+    transform,
+    effects: [],
+  };
+  return { project: { ...p, clips: [...p.clips, added] }, id: added.id };
 }
 
 const indexOf = (p: Project, id: string) => p.clips.findIndex((c) => c.id === id);

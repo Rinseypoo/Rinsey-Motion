@@ -11,8 +11,10 @@ import { Clip, Project } from '../core/model';
 import { FrameDescription, Placement, depthScale, describeFrame, describeLayer } from '../core/render';
 import { flatten, inDepthOrder, isTurned, onScreen, pose } from '../core/space';
 import { PlacedClip, clipsAt, placedClips, soundsAt, totalFrames } from '../core/timeline';
+import { SHAPE_FILL } from '../core/shapes';
 import { mediaUri } from '../platform/services';
 import { color } from '../ui/theme';
+import { SHAPE_PIXELS, shapeImage } from './shapeImage';
 
 /** Compiled once; an effect that fails to compile is reported instead of silently ignored. */
 const programs = new Map(EFFECTS.filter((e) => e.sksl).map((e) => [e.type, Skia.RuntimeEffect.Make(shaderSource(e))]));
@@ -303,7 +305,8 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
   const fps = project.fps;
   const total = totalFrames(project);
   const active = clipsAt(project, frame);
-  const kind = (c: PlacedClip) => project.assets[c.assetId]!.kind;
+  // A shape has no file.
+  const kind = (c: PlacedClip) => project.assets[c.assetId]?.kind;
 
   // Decoders: what is on screen (topmost first), then what starts within the next second.
   const coming = placedClips(project).filter((c) => c.startFrame > frame && c.startFrame <= frame + fps);
@@ -321,6 +324,11 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
     slots.current.set(c.id, `${c.assetId}#${n}`);
   }
   const keyOf = (c: PlacedClip) => (kind(c) === 'video' ? slots.current.get(c.id) : `still:${c.assetId}`);
+  const sourceOf = (c: PlacedClip): Source | undefined => {
+    if (!c.shape) return sources[keyOf(c) ?? ''];
+    const image = shapeImage(c.shape, c.fill ?? SHAPE_FILL);
+    return image ? { image, raw: { width: SHAPE_PIXELS, height: SHAPE_PIXELS }, turn: 0 } : undefined;
+  };
   const stills = [...new Set([...active, ...soon].filter((c) => kind(c) === 'image').map((c) => c.assetId))];
 
   const live = useRef({ project, frame, total, sources, onFrame, onEnd, keyOf });
@@ -342,7 +350,7 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
       const now = Date.now();
       const passed = ((now - previous) / 1000) * p.fps;
       previous = now;
-      const clip = clipsAt(p, Math.floor(position)).find((c) => p.assets[c.assetId]!.kind === 'video' && all[key(c) ?? '']);
+      const clip = clipsAt(p, Math.floor(position)).find((c) => p.assets[c.assetId]?.kind === 'video' && all[key(c) ?? '']);
       if (clip?.id !== leader) {
         leader = clip?.id ?? '';
         since = movedAt = now;
@@ -372,15 +380,17 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
     return () => cancelAnimationFrame(handle);
   }, [playing]);
 
-  const drawn = active.filter((c) => keyOf(c) && sources[keyOf(c)!]);
-  const layers: Layer[] = drawn.map((c) => {
-    const source = sources[keyOf(c)!]!;
+  const layers: Layer[] = active.flatMap((c) => {
+    const source = sourceOf(c);
+    if (!source) return [];
     const described = describeLayer(project.clips, c, offsetIn(c, frame), fps);
-    return {
-      clip: c,
-      frame: described,
-      scene: <Scene key={c.id} image={source.image} raw={source.raw} turn={source.turn} canvas={size} frame={described} />,
-    };
+    return [
+      {
+        clip: c,
+        frame: described,
+        scene: <Scene key={c.id} image={source.image} raw={source.raw} turn={source.turn} canvas={size} frame={described} />,
+      },
+    ];
   });
   const broken = active.flatMap((c) => c.effects.filter((e) => programs.has(e.type) && !programs.get(e.type)));
   const hidden = active.filter((c) => kind(c) === 'video').length - MAX_DECODERS;
@@ -456,7 +466,7 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
             )}
           </Canvas>
         </Guard>
-        {!project.clips.some((c) => !isControl(c)) && <Text style={s.hint}>Add a video or image to begin</Text>}
+        {!project.clips.some((c) => !isControl(c)) && <Text style={s.hint}>Add a video, image or shape to begin</Text>}
         {hidden > 0 && <Text style={s.hint}>The preview shows {MAX_DECODERS} videos at once. Export tries to include them all.</Text>}
         {broken.length > 0 && <Text style={s.hint}>Effect not supported on this device: {broken.map((e) => e.type).join(', ')}</Text>}
       </View>

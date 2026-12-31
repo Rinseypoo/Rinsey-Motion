@@ -1,6 +1,7 @@
 import { setCurve, setValue, toggleKey } from './anim';
 import { effectDef } from './effects';
 import { Animated, Clip, Curve, Effect, Project, TransformProp, defaultTransform, newId, still } from './model';
+import { shapeName } from './shapes';
 
 /** Clip-level edits. Frames passed here are source frames (clip.inFrame + offset). */
 
@@ -13,6 +14,17 @@ function updateClip(p: Project, clipId: string, change: (c: Clip) => Clip): Proj
     return next;
   });
   return changed ? { ...p, clips } : p;
+}
+
+/** Changes a shape layer's color, or which shape it is. A name the app gave it follows the shape. */
+export function setShape(p: Project, clipId: string, change: { shape?: string; fill?: string }): Project {
+  return updateClip(p, clipId, (c) => {
+    if (!c.shape) return c;
+    const shape = change.shape ?? c.shape;
+    const fill = change.fill ?? c.fill;
+    if (shape === c.shape && fill === c.fill) return c;
+    return { ...c, shape, fill, name: c.name === shapeName(c.shape) ? shapeName(shape) : c.name };
+  });
 }
 
 /** Addresses one animatable number: a transform property or an effect parameter. */

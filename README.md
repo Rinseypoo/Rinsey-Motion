@@ -42,6 +42,7 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Tap the number beside a slider, or in the middle of the rotate dial, to type it
 - A username and password login, saved on the phone only, with log out in Settings
 - A glass look: a home screen with a Continue card and a grid of projects, and frosted panels in the editor
+- 67 built-in shapes on their own layers, in any color, with the same moves, keyframes, effects and masks as pictures
 - Effect browser with previews, search and recent effects; saved presets
 - Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
 

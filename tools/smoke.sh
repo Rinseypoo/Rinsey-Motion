@@ -446,6 +446,48 @@ if open 'Smoke still' && tap 'Clip still.png' && tap 'Move & Transform'; then
   fi
 fi
 
+# Shapes: a project full of them, exported, then one added from the picker and recolored.
+home
+if open 'Smoke shapes'; then
+  shot 70-shapes
+  if tap 'Export'; then
+    tap 'Export'
+    saved=''
+    for _ in $(seq 1 120); do
+      saved=$(adb shell 'ls "/sdcard/Movies/Rinse Motion/" 2>/dev/null' | tr -d '\r' | grep '^Smoke shapes.*mp4$' | head -1)
+      [ -n "$saved" ] && break
+      sleep 5
+    done
+    sleep 5
+    if [ -n "$saved" ]; then
+      adb pull "/sdcard/Movies/Rinse Motion/$saved" shots/shapes.mp4
+      ffmpeg -loglevel error -ss 0.3 -i shots/shapes.mp4 -frames:v 1 shots/70-shapes-video.png 2>/dev/null || true
+    else
+      echo 'The shapes video was not exported'
+      failed=1
+    fi
+    tap 'Done'
+  fi
+  if tap 'Add to timeline' && tap 'Shape'; then
+    sleep 3
+    shot 71-shape-picker
+    tap 'Shapes page 2' && sleep 2 && shot 72-shapes-page-2
+    tap 'Shapes page 3' && sleep 2 && shot 73-shapes-page-3
+    tap 'Shapes page 4' && sleep 2 && shot 74-shapes-page-4
+    tap 'Shapes page 1' && sleep 2
+    tap 'Shape Hexagon' && sleep 4 && shot 75-shape-added
+    if tap 'Color & Fill'; then
+      shot 76-fill-panel
+      tap 'Color #EF4444' && sleep 3 && shot 77-shape-colored
+      tap 'Change shape' && tap 'Shapes page 2' && sleep 2 && tap 'Shape Cloud' && sleep 4 && shot 78-shape-changed
+      if ! find_at 'Clip Cloud' >/dev/null; then
+        echo 'Changing the shape did not take'
+        failed=1
+      fi
+    fi
+  fi
+fi
+
 home
 shot 55-home-logo
 adb shell input keyevent 3

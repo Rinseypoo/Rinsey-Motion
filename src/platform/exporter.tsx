@@ -5,7 +5,9 @@ import type { SkImage } from '@shopify/react-native-skia';
 import { audioParts, exportFrameCount, exportSize, frameLayers, videoBitrate } from '../core/exportPlan';
 import { Project } from '../core/model';
 import { describeLayer } from '../core/render';
+import { SHAPE_FILL } from '../core/shapes';
 import { Layer, Scene, stack } from '../editor/Preview';
+import { shapeImage } from '../editor/shapeImage';
 import { mediaUri } from './services';
 
 interface NativeExport {
@@ -68,7 +70,7 @@ export async function exportVideo(
   if (!native) throw new Error('Export is only built for Android so far.');
   const size = exportSize(project, options.short);
   const total = exportFrameCount(project, options.fps);
-  if (total === 0) throw new Error('Add a video or picture first.');
+  if (total === 0) throw new Error('Add a video, picture or shape first.');
 
   const videos = new Map<string, Awaited<ReturnType<typeof Skia.Video>>>();
   const stills = new Map<string, SkImage>();
@@ -92,10 +94,15 @@ export async function exportVideo(
       const copies: SkImage[] = [];
       for (const { clip, offset, sourceSec } of layers) {
         const asset = project.assets[clip.assetId]!;
-        const uri = mediaUri(asset.file);
+        const uri = asset ? mediaUri(asset.file) : '';
         let image: SkImage;
         let turn = 0;
-        if (asset.kind === 'video') {
+        if (clip.shape) {
+          // Drawn as sharp as the video being made, however big that is.
+          const drawn = shapeImage(clip.shape, clip.fill ?? SHAPE_FILL, Math.min(2048, Math.min(size.width, size.height)));
+          if (!drawn) throw new Error(`Could not draw ${clip.name ?? 'a shape'}`);
+          image = drawn;
+        } else if (asset.kind === 'video') {
           // One decoder per clip: two layers of one file are usually at different times.
           let video = videos.get(clip.id);
           if (!video) {

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, NativeScrollEvent, NativeSyntheticEvent, PanResponder, Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Target, keyframeFrames } from '../core/edit';
 import { isControl } from '../core/layers';
+import { ShapeGlyph } from './ShapePicker';
 import { Asset, Project } from '../core/model';
 import { PlacedClip, clampFrame, extentFrames, moveClip, placedClips, setStart, snapStart, trimEnd, trimStart } from '../core/timeline';
 import { mediaUri } from '../platform/services';
@@ -340,6 +341,11 @@ export function Timeline(props: Props) {
                           lifted && s.lifted,
                         ]}>
                         {asset && !c.kind && <Filmstrip asset={asset} width={wide} height={row - 4} />}
+                        {!!c.shape && row >= 44 && (
+                          <View pointerEvents="none" style={s.shapeMark}>
+                            <ShapeGlyph shape={c.shape} fill={c.fill} size={Math.min(row - 30, 34)} />
+                          </View>
+                        )}
                         {!!c.groupId && <View pointerEvents="none" style={s.member} />}
                         <Text numberOfLines={1} style={[s.clipName, { fontSize: row >= 52 ? 13 : 11 }, row >= 44 && { top: 4 }]}>
                           {sound ? '♪ ' : ''}
@@ -420,6 +426,7 @@ export function Timeline(props: Props) {
 }
 
 const s = StyleSheet.create({
+  shapeMark: { position: 'absolute', left: 8, bottom: 4 },
   root: { flex: 1, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.03)', borderTopWidth: 1, borderColor: color.line },
   ruler: { height: RULER },
   tick: { position: 'absolute', top: 5, color: color.dim, fontSize: 10 },

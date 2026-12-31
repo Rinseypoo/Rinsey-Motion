@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Autosaver } from '../core/autosave';
 import { keyAt } from '../core/anim';
-import { Target, addEffect, animatedOf, keyframeFrames, moveKeyframes, resetTransform, toggleKeyframe, toggleMute } from '../core/edit';
+import { Target, addEffect, animatedOf, keyframeFrames, moveKeyframes, resetTransform, setShape, toggleKeyframe, toggleMute } from '../core/edit';
 import { effectDef } from '../core/effects';
 import { commit, redo, startHistory, undo } from '../core/history';
 import { addNull, canLink, groupClips, linkTo, ungroup } from '../core/layers';
@@ -20,9 +20,11 @@ import { EffectBrowser } from './EffectBrowser';
 import { EffectsPanel, ParamTarget } from './EffectsPanel';
 import { MaskPanel } from './MaskPanel';
 import { ExportSheet } from './ExportSheet';
+import { FillPanel } from './FillPanel';
 import { PanelProps } from './panel';
 import { PresetsPanel } from './PresetsPanel';
 import { Preview } from './Preview';
+import { ShapePicker } from './ShapePicker';
 import { Mode, TransformPanel, modeProps } from './TransformPanel';
 import { Timeline, TIMELINE_HEIGHT, compactHeight } from './Timeline';
 
@@ -48,6 +50,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const [openEffect, setOpenEffect] = useState<string | null>(null);
   const [focus, setFocus] = useState<ParamTarget | null>(null);
   const [browsing, setBrowsing] = useState(false);
+  // The shape picker: adding a new layer, or changing the one with this id.
+  const [picking, setPicking] = useState<{ change?: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [rawFrame, setFrame] = useState(initial.view.playheadFrame);
   const frame = T.clampFrame(project, rawFrame);
@@ -233,6 +237,22 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     }
   };
 
+  // A new shape starts at the playhead, like an overlay.
+  const pickShape = (shape: string) => {
+    if (picking?.change) {
+      const id = picking.change;
+      apply((p) => setShape(p, id, { shape }));
+    } else {
+      if (panel) closePanel();
+      const made = T.addShape(historyRef.current.present, shape, frame);
+      apply(() => made.project);
+      setSelected(made.id);
+      setOpenEffect(null);
+      setFocus(null);
+    }
+    setPicking(null);
+  };
+
   // Adds an effect and opens it, ready to adjust.
   const addAndOpen = (type: string) => {
     if (!selected) return;
@@ -256,7 +276,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     : null;
 
   // What the keyframe and graph buttons act on.
-  const effectPanel = panel === 'effects' || panel === 'color' || panel === 'frame' || panel === 'mask';
+  // A shape's color tool picks what it is filled with, which is not an effect.
+  const fillPanel = panel === 'color' && !!selected?.shape;
+  const effectPanel = !fillPanel && (panel === 'effects' || panel === 'color' || panel === 'frame' || panel === 'mask');
   const focused = effectPanel && focus ? selected?.effects.find((e) => e.id === focus.effectId) : undefined;
   const targets: Target[] =
     panel === 'transform' && selected ? modeProps(mode, selected).map((prop) => ({ prop })) : focused ? [focus!] : [];
@@ -327,6 +349,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           <>
             {item('media', 'Add clip', () => addFromDevice())}
             {item('layers', 'Overlay', () => addFromDevice(true))}
+            {item('shapes', 'Shape', () => setPicking({}))}
             {item('null', 'Null', newNull)}
             {item('library', 'Library', openLibrary)}
           </>
@@ -401,6 +424,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         <View style={s.empty}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Add clip', () => addFromDevice())}
+            {arrange('shapes', 'Shape', () => setPicking({}))}
             {arrange('library', 'Library', openLibrary)}
           </View>
         </View>
@@ -446,6 +470,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
             <CurveEditor key={`${id} ${targetName}`} {...panelProps} targets={targets} title={targetName} />
           ) : panel === 'transform' ? (
             <TransformPanel key={id} {...panelProps} mode={mode} onMode={setMode} onMoving={setMoving} />
+          ) : fillPanel ? (
+            <FillPanel key={id} {...panelProps} onChangeShape={() => setPicking({ change: id })} />
           ) : panel === 'mask' ? (
             <MaskPanel key={id} {...panelProps} onFocus={setFocus} />
           ) : effectPanel ? (
@@ -483,6 +509,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
                 )}
                 {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Add clip', () => addFromDevice())}
                 {!busy && arrange('layers', 'Overlay', () => addFromDevice(true))}
+                {arrange('shapes', 'Shape', () => setPicking({}))}
                 {arrange('library', 'Library', openLibrary)}
               </View>
             </ScrollView>
@@ -580,6 +607,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           }}
         />
       )}
+
+      {picking && <ShapePicker title={picking.change ? 'Change shape' : 'Add a shape'} onClose={() => setPicking(null)} onPick={pickShape} />}
 
       {exporting && <ExportSheet project={project} onClose={() => setExporting(false)} />}
 
