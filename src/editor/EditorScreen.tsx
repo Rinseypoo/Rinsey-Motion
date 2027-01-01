@@ -733,13 +733,15 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         right={
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Pressable onPress={() => setRenaming(true)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel="Rename project">
-              <Text style={{ color: status.error ? color.danger : skin.dim, fontSize: 12 }}>
-                {status.error ? 'Not saved!' : status.saved ? 'Saved' : 'Saving…'} · Rename
+              {/* Two short lines, which leaves the project's name room to be read. */}
+              <Text style={{ color: status.error ? color.danger : skin.dim, fontSize: 11, textAlign: 'right' }}>
+                {status.error ? 'Not saved!' : status.saved ? 'Saved' : 'Saving…'}
+                {'\n'}Rename
               </Text>
             </Pressable>
             <IconButton icon="layout" label="Change layout" onPress={() => { setPlaying(false); setChoosingLayout(true); }} tint={skin.text} />
             <Pressable
-              style={[s.export, { backgroundColor: skin.exportFill }, layout !== 'rinse' && { boxShadow: undefined }, !length && { opacity: 0.3 }]}
+              style={[s.export, { backgroundColor: skin.exportFill }, layout === 'rinse' && glow, !length && { opacity: 0.3 }]}
               disabled={!length}
               onPress={() => {
                 setPlaying(false);
@@ -851,7 +853,7 @@ const s = StyleSheet.create({
   bar: { ...glass, backgroundColor: 'rgba(32,27,52,0.95)', position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, borderRadius: radius.l },
   count: { flex: 1, color: color.text, fontWeight: '700', textAlign: 'center' },
   act: { minWidth: 58, height: 50, gap: 2, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, paddingHorizontal: 4 },
-  export: { backgroundColor: color.accent, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9, ...glow },
+  export: { backgroundColor: color.accent, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 },
   lightBar: { backgroundColor: '#FFFFFF', borderColor: '#E1E1E8', borderTopColor: '#E1E1E8' },
   capcutRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 2 },
   capcutTime: { flex: 1, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
