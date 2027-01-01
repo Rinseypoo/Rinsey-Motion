@@ -34,10 +34,11 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Nulls and groups have depth (Z)
 - Extract a video's sound onto its own layer
 - Zooming the timeline makes clips wider and taller, with pictures on them
-- Effects: motion (including Oscillate and Shake), blur, distortion (including Tiles), stylize (including Aura), color, border and shadow, wipe and radial wipe
+- Over 140 effects: color and light, drawing and edge, blur, distortion, procedural (speed lines, snow, rain and more), movement, repeat, matte and keying (green screen, luma), opacity, wipes, stylize, border and shadow
 - 3D effects: flip layer, 3D rotate and swing, cube, box, sphere, cylinder, pyramid and extrude
 - 3D nulls: turn or tilt a null and the layers linked to it swing and turn with it
-- Masks: include or exclude, as a shape cut into a layer or as a whole layer masking those under it
+- Masks: include or exclude, as any built-in shape cutting one layer, as a soft shape cut into a layer, or as a whole layer masking those under it
+- Four editor layouts, switched from the top bar: Rinse, and ones arranged like Blurrr, CapCut and Node Video
 - Guide lines and snapping to the middle and edges while moving a layer
 - Tap the number beside a slider, or in the middle of the rotate dial, to type it
 - A username and password login, saved on the phone only, with log out in Settings

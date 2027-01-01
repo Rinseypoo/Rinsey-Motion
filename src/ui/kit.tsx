@@ -101,13 +101,13 @@ export function Button(props: { title: string; onPress: () => void; primary?: bo
   );
 }
 
-export function Header({ title, onBack, right }: { title: string; onBack: () => void; right?: React.ReactNode }) {
+export function Header({ title, onBack, right, tint }: { title: string; onBack: () => void; right?: React.ReactNode; tint?: string }) {
   return (
     <View style={s.header}>
       <View style={s.back}>
-        <IconButton icon="back" label="Back" onPress={onBack} />
+        <IconButton icon="back" label="Back" onPress={onBack} tint={tint} />
       </View>
-      <Text numberOfLines={1} style={s.headerTitle}>
+      <Text numberOfLines={1} style={[s.headerTitle, !!tint && { color: tint }]}>
         {title}
       </Text>
       {right}

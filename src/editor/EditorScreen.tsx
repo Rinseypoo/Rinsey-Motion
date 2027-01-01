@@ -6,11 +6,12 @@ import { Target, addEffect, animatedOf, keyframeFrames, moveKeyframes, resetTran
 import { effectDef } from '../core/effects';
 import { commit, redo, startHistory, undo } from '../core/history';
 import { addNull, canLink, groupClips, linkTo, ungroup } from '../core/layers';
+import { LayoutId, layoutOf } from '../core/layouts';
 import { Asset, Project, cleanName } from '../core/model';
 import * as T from '../core/timeline';
 import { hasSound } from '../platform/exporter';
 import { importMedia } from '../platform/importMedia';
-import { library, mediaUri, projects } from '../platform/services';
+import { library, mediaUri, projects, settings } from '../platform/services';
 import { AssetRow } from '../screens/LibraryScreens';
 import { Button, Header, Icon, IconButton, IconName, RenameSheet, Sheet, s as kit } from '../ui/kit';
 import { color, glass, glow, radius } from '../ui/theme';
@@ -21,6 +22,8 @@ import { EffectsPanel, ParamTarget } from './EffectsPanel';
 import { MaskPanel } from './MaskPanel';
 import { ExportSheet } from './ExportSheet';
 import { FillPanel } from './FillPanel';
+import { LayoutPicker, ScrubBar, StripItem, ToolStrip } from './layoutParts';
+import { SKINS } from './skins';
 import { PanelProps } from './panel';
 import { PresetsPanel } from './PresetsPanel';
 import { Preview } from './Preview';
@@ -50,8 +53,11 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const [openEffect, setOpenEffect] = useState<string | null>(null);
   const [focus, setFocus] = useState<ParamTarget | null>(null);
   const [browsing, setBrowsing] = useState(false);
-  // The shape picker: adding a new layer, or changing the one with this id.
-  const [picking, setPicking] = useState<{ change?: string } | null>(null);
+  // The shape picker: adding a new layer, changing the one with this id, or masking one.
+  const [picking, setPicking] = useState<{ change?: string; mask?: string } | null>(null);
+  const [layout, setLayout] = useState<LayoutId>(() => layoutOf(settings.load().layout));
+  const [choosingLayout, setChoosingLayout] = useState(false);
+  const skin = SKINS[layout];
   const [exporting, setExporting] = useState(false);
   const [rawFrame, setFrame] = useState(initial.view.playheadFrame);
   const frame = T.clampFrame(project, rawFrame);
@@ -242,6 +248,15 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     if (picking?.change) {
       const id = picking.change;
       apply((p) => setShape(p, id, { shape }));
+    } else if (picking?.mask) {
+      // The mask's own settings open next, where it can be switched to exclude or moved.
+      const made = T.addMaskShape(historyRef.current.present, picking.mask, shape);
+      if (made.id) {
+        apply(() => made.project);
+        setSelected(made.id);
+        setOpenEffect(null);
+        setFocus(null);
+      }
     } else {
       if (panel) closePanel();
       const made = T.addShape(historyRef.current.present, shape, frame);
@@ -418,6 +433,71 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     );
   };
 
+  const chooseLayout = (next: LayoutId) => {
+    setLayout(next);
+    setChoosingLayout(false);
+    setAdding(false);
+    try {
+      settings.save({ ...settings.load(), layout: next });
+    } catch (e) {
+      Alert.alert('Could not save the layout', String(e));
+    }
+  };
+
+  const removeSelected = (id: string) => {
+    if (panel) closePanel();
+    apply((p) => T.deleteClip(p, id));
+    setSelected(null);
+  };
+
+  // The bottom row of the other layouts: what the tool box of Rinse offers, as one line.
+  const stripItems = (): StripItem[] => {
+    const adds: StripItem[] = [
+      { icon: 'media', label: 'Add clip', onPress: () => addFromDevice(), disabled: busy },
+      { icon: 'layers', label: 'Overlay', onPress: () => addFromDevice(true), disabled: busy },
+      { icon: 'shapes', label: 'Shape', onPress: () => setPicking({}) },
+      { icon: 'null', label: 'Null', onPress: newNull },
+      { icon: 'library', label: 'Library', onPress: openLibrary },
+    ];
+    if (!selected) return adds;
+    const id = selected.id;
+    const kind = selected.kind;
+    const video = project.assets[selected.assetId]?.kind === 'video';
+    const tool = (t: Tool, icon: IconName, label: string): StripItem => ({ icon, label, onPress: () => openTool(t) });
+    return [
+      { icon: 'close', label: 'Close clip tools', onPress: () => setSelected(null) },
+      { icon: 'cutBoth', label: 'Split', onPress: () => apply((p) => T.splitClip(p, id, frame)), disabled: !insideSelected || kind === 'null' || kind === 'group' },
+      ...(kind ? [] : [tool('effects', 'effects', 'Effects')]),
+      ...(kind === 'audio' ? [] : [tool('transform', 'transform', 'Move & Transform')]),
+      ...(kind ? [] : [tool('mask', 'mask', 'Mask'), tool('color', 'color', 'Color & Fill'), tool('frame', 'frame', 'Border & Shadow')]),
+      ...(kind === 'audio' ? [] : [tool('opacity', 'opacity', 'Opacity')]),
+      ...(kind ? [] : [tool('presets', 'star', 'Presets')]),
+      { icon: 'cutStart', label: 'Trim start', onPress: () => apply((p) => T.trimStart(p, id, frame - selected.startFrame)), disabled: !insideSelected || kind === 'group' },
+      { icon: 'cutEnd', label: 'Trim end', onPress: () => apply((p) => T.trimEnd(p, id, frame - (selected.startFrame + selected.durationFrames))), disabled: !insideSelected || kind === 'group' },
+      ...(video ? [{ icon: selected.muted ? 'muted' : 'sound', label: selected.muted ? 'Unmute' : 'Mute', onPress: () => apply((p) => toggleMute(p, id)) } as StripItem] : []),
+      ...(!kind && video ? [{ icon: 'sound', label: 'Extract audio', onPress: () => extract(id) } as StripItem] : []),
+      ...(kind === 'audio' ? [] : [{ icon: 'link', label: 'Link to null', onPress: () => setLinking([id]) } as StripItem]),
+      ...(kind === 'group'
+        ? [
+            {
+              icon: 'ungroup',
+              label: 'Ungroup',
+              onPress: () => {
+                apply((p) => ungroup(p, id));
+                setSelected(null);
+              },
+            } as StripItem,
+          ]
+        : []),
+      { icon: 'copy', label: 'Duplicate', onPress: () => apply((p) => T.duplicateClip(p, id)) },
+      { icon: 'layers', label: 'Forward', onPress: () => apply((p) => T.moveClip(p, id, selectedIndex + 1)), disabled: selectedIndex >= placed.length - 1 },
+      { icon: 'arrange', label: 'Backward', onPress: () => apply((p) => T.moveClip(p, id, selectedIndex - 1)), disabled: selectedIndex <= 0 },
+      { icon: 'right', label: 'To playhead', onPress: () => apply((p) => T.setStart(p, id, frame)) },
+      { icon: 'trash', label: 'Delete', onPress: () => removeSelected(id), danger: true },
+      ...adds,
+    ];
+  };
+
   const toolBox = () => {
     if (!selected || !panelProps) {
       return (
@@ -473,7 +553,15 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
           ) : fillPanel ? (
             <FillPanel key={id} {...panelProps} onChangeShape={() => setPicking({ change: id })} />
           ) : panel === 'mask' ? (
-            <MaskPanel key={id} {...panelProps} onFocus={setFocus} />
+            <MaskPanel
+              key={id}
+              {...panelProps}
+              project={project}
+              onFocus={setFocus}
+              onPickShape={() => setPicking({ mask: id })}
+              onChangeShape={() => setPicking({ change: id })}
+              onMove={() => openTool('transform')}
+            />
           ) : effectPanel ? (
             <EffectsPanel
               key={`${id} ${panel}`}
@@ -496,17 +584,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
                 {arrange('arrange', 'Backward', () => apply((p) => T.moveClip(p, id, selectedIndex - 1)), selectedIndex <= 0)}
                 {arrange('right', 'To playhead', () => apply((p) => T.setStart(p, id, frame)))}
                 {selected.kind !== 'audio' && arrange('link', 'Link to null', () => setLinking([id]))}
-                {arrange(
-                  'trash',
-                  'Delete',
-                  () => {
-                    closePanel();
-                    apply((p) => T.deleteClip(p, id));
-                    setSelected(null);
-                  },
-                  false,
-                  color.danger,
-                )}
+                {arrange('trash', 'Delete', () => removeSelected(id), false, color.danger)}
                 {busy ? <ActivityIndicator color={color.accent} style={{ width: 90 }} /> : arrange('media', 'Add clip', () => addFromDevice())}
                 {!busy && arrange('layers', 'Overlay', () => addFromDevice(true))}
                 {arrange('shapes', 'Shape', () => setPicking({}))}
@@ -519,20 +597,149 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     );
   };
 
+  const timeText = `${T.formatTime(frame, project.fps)} / ${T.formatTime(length, project.fps)}`;
+  const step = (icon: IconName, label: string, onPress: () => void, disabled = false, tint = skin.text) => (
+    <IconButton icon={icon} label={label} disabled={disabled} onPress={onPress} tint={tint} />
+  );
+  const undoRedo = (
+    <>
+      {step('undo', 'Undo', () => { setPlaying(false); setHistory(undo); }, !history.past.length)}
+      {step('redo', 'Redo', () => { setPlaying(false); setHistory(redo); }, !history.future.length)}
+    </>
+  );
+  const frames = (
+    <>
+      {step('stepBack', 'Previous frame', () => seek(frame - 1))}
+      {step(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', togglePlay, !length, layout === 'rinse' ? color.cyan : skin.text)}
+      {step('stepForward', 'Next frame', () => seek(frame + 1))}
+    </>
+  );
+  const zooms = (
+    <>
+      {step('minus', 'Zoom out', () => setZoom(Math.max(MIN_ZOOM, zoom / 1.5)), zoom <= MIN_ZOOM)}
+      {step('plus', 'Zoom in', () => setZoom(Math.min(MAX_ZOOM, zoom * 1.5)), zoom >= MAX_ZOOM)}
+    </>
+  );
+
+  const controls = () => {
+    // CapCut keeps the time on the left and undo on the right, with no bar behind them.
+    if (layout === 'capcut') {
+      return (
+        <View style={s.capcutRow}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[s.capcutTime, { color: skin.dim }]}>
+            {timeText}
+          </Text>
+          {frames}
+          {undoRedo}
+          {zooms}
+        </View>
+      );
+    }
+    if (layout === 'node') {
+      return (
+        <View style={{ gap: 2 }}>
+          <ScrubBar frame={frame} total={length} time={timeText} tint={skin.dim} onSeek={seek} />
+          <View style={s.nodeRow}>
+            {undoRedo}
+            {frames}
+            {zooms}
+          </View>
+        </View>
+      );
+    }
+    return (
+      <>
+        <View style={[s.transport, layout === 'blurrr' && s.lightBar]}>
+          {undoRedo}
+          {frames}
+          {zooms}
+        </View>
+        <Text style={[s.time, { color: skin.dim }]}>{timeText}</Text>
+      </>
+    );
+  };
+
+  const graphHeight = TIMELINE_HEIGHT + BOX_HEIGHT - compactHeight(zoom);
+  const boxStyle = [s.box, !!skin.panel && { backgroundColor: skin.panel }, graphOpen && { height: graphHeight }];
+
+  const timeline = (
+    <Timeline
+      skin={skin.timeline}
+      gap={layout === 'rinse' ? undefined : 0}
+      project={project}
+      frame={frame}
+      pxPerSecond={zoom}
+      selectedId={selectedId}
+      checked={checked}
+      onCheck={toggleCheck}
+      compact={graphOpen}
+      keyTargets={keyTargets}
+      onMoveKey={(id, from, to) => {
+        apply((p) => moveKeyframes(p, id, keyTargets, from, to));
+        const clip = placed.find((c) => c.id === id)!;
+        seek(clip.startFrame + to - clip.inFrame);
+      }}
+      onSelect={select}
+      onScrub={setFrame}
+      onScrubStart={() => setPlaying(false)}
+      onTrim={(id, edge, delta) => apply((p) => (edge === 'start' ? T.trimStart : T.trimEnd)(p, id, delta))}
+      onArrange={(id, start, layer) => {
+        if (panel) closePanel();
+        if (!checked.length) setSelected(id);
+        apply((p) => T.moveClip(T.setStart(p, id, start), id, layer));
+      }}
+    />
+  );
+
+  const lower = () => {
+    if (layout === 'rinse') {
+      return (
+        <>
+          {timeline}
+          {checked.length ? checkedBar() : selected || !placed.length ? <View style={boxStyle}>{toolBox()}</View> : addButton()}
+        </>
+      );
+    }
+    // The other layouts show a single row of tools until one of them is opened.
+    const open = !!selected && !!panel;
+    const tools = open ? <View style={boxStyle}>{toolBox()}</View> : <ToolStrip layout={layout} items={stripItems()} />;
+    return (
+      <>
+        {layout === 'node' && tools}
+        {layout === 'capcut' ? (
+          <View style={{ flex: 1 }}>
+            {timeline}
+            {!open && !checked.length && (
+              <Pressable style={s.capcutAdd} disabled={busy} onPress={() => addFromDevice()} accessibilityRole="button" accessibilityLabel="Add to timeline">
+                {busy ? <ActivityIndicator color="#000" /> : <Icon name="plus" size={24} tint="#000000" />}
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          timeline
+        )}
+        {layout !== 'node' && tools}
+        {checked.length > 0 && checkedBar()}
+      </>
+    );
+  };
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: skin.background }}>
       <Header
         title={project.name}
         onBack={close}
+        tint={skin.text}
         right={
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Pressable onPress={() => setRenaming(true)} style={{ padding: 6 }} accessibilityRole="button" accessibilityLabel="Rename project">
-              <Text style={{ color: status.error ? color.danger : color.dim, fontSize: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Pressable onPress={() => setRenaming(true)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel="Rename project">
+              <Text style={{ color: status.error ? color.danger : skin.dim, fontSize: 12 }}>
                 {status.error ? 'Not saved!' : status.saved ? 'Saved' : 'Saving…'} · Rename
               </Text>
             </Pressable>
+            <IconButton icon="layout" label="Change layout" onPress={() => { setPlaying(false); setChoosingLayout(true); }} tint={skin.text} />
             <Pressable
-              style={[s.export, !length && { opacity: 0.3 }]}
+              style={[s.export, { backgroundColor: skin.exportFill }, layout !== 'rinse' && { boxShadow: undefined }, !length && { opacity: 0.3 }]}
               disabled={!length}
               onPress={() => {
                 setPlaying(false);
@@ -540,7 +747,7 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
                 setExporting(true);
               }}
               accessibilityRole="button">
-              <Text style={{ color: color.text, fontWeight: '700' }}>Export</Text>
+              <Text style={{ color: skin.exportText, fontWeight: '700' }}>Export</Text>
             </Pressable>
           </View>
         }
@@ -550,53 +757,12 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       {/* Unmounted during export, which frees the phone's video decoder for it. */}
       {exporting ? <View style={{ flex: 1 }} /> : <Preview project={project} frame={frame} playing={playing} selectedId={selectedId} moving={moving} onFrame={setFrame} onEnd={() => setPlaying(false)} />}
 
-      <View style={s.transport}>
-        <IconButton icon="undo" label="Undo" disabled={!history.past.length} onPress={() => { setPlaying(false); setHistory(undo); }} />
-        <IconButton icon="redo" label="Redo" disabled={!history.future.length} onPress={() => { setPlaying(false); setHistory(redo); }} />
-        <IconButton icon="stepBack" label="Previous frame" onPress={() => seek(frame - 1)} />
-        <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} disabled={!length} onPress={togglePlay} tint={color.cyan} />
-        <IconButton icon="stepForward" label="Next frame" onPress={() => seek(frame + 1)} />
-        <IconButton icon="minus" label="Zoom out" disabled={zoom <= MIN_ZOOM} onPress={() => setZoom(Math.max(MIN_ZOOM, zoom / 1.5))} />
-        <IconButton icon="plus" label="Zoom in" disabled={zoom >= MAX_ZOOM} onPress={() => setZoom(Math.min(MAX_ZOOM, zoom * 1.5))} />
-      </View>
-      <Text style={s.time}>
-        {T.formatTime(frame, project.fps)} / {T.formatTime(T.totalFrames(project), project.fps)}
-      </Text>
+      {controls()}
 
       {/* One height whether or not the tool box shows, so the picture above never changes size. */}
-      <View style={s.lower}>
-        <Timeline
-          project={project}
-          frame={frame}
-          pxPerSecond={zoom}
-          selectedId={selectedId}
-          checked={checked}
-          onCheck={toggleCheck}
-          compact={graphOpen}
-          keyTargets={keyTargets}
-          onMoveKey={(id, from, to) => {
-            apply((p) => moveKeyframes(p, id, keyTargets, from, to));
-            const clip = placed.find((c) => c.id === id)!;
-            seek(clip.startFrame + to - clip.inFrame);
-          }}
-          onSelect={select}
-          onScrub={setFrame}
-          onScrubStart={() => setPlaying(false)}
-          onTrim={(id, edge, delta) => apply((p) => (edge === 'start' ? T.trimStart : T.trimEnd)(p, id, delta))}
-          onArrange={(id, start, layer) => {
-            if (panel) closePanel();
-            if (!checked.length) setSelected(id);
-            apply((p) => T.moveClip(T.setStart(p, id, start), id, layer));
-          }}
-        />
-        {checked.length ? (
-          checkedBar()
-        ) : selected || !placed.length ? (
-          <View style={[s.box, graphOpen && { height: TIMELINE_HEIGHT + BOX_HEIGHT - compactHeight(zoom) }]}>{toolBox()}</View>
-        ) : (
-          addButton()
-        )}
-      </View>
+      <View style={s.lower}>{lower()}</View>
+
+      {choosingLayout && <LayoutPicker value={layout} onPick={chooseLayout} onClose={() => setChoosingLayout(false)} />}
 
       {browsing && selected && (
         <EffectBrowser
@@ -685,5 +851,11 @@ const s = StyleSheet.create({
   bar: { ...glass, backgroundColor: 'rgba(32,27,52,0.95)', position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, borderRadius: radius.l },
   count: { flex: 1, color: color.text, fontWeight: '700', textAlign: 'center' },
   act: { minWidth: 58, height: 50, gap: 2, alignItems: 'center', justifyContent: 'center', borderRadius: radius.s, paddingHorizontal: 4 },
-  export: { backgroundColor: color.accent, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 9, ...glow },
+  export: { backgroundColor: color.accent, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9, ...glow },
+  lightBar: { backgroundColor: '#FFFFFF', borderColor: '#E1E1E8', borderTopColor: '#E1E1E8' },
+  capcutRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 2 },
+  capcutTime: { flex: 1, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  nodeRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
+  // CapCut's white add button, over the right end of the tracks.
+  capcutAdd: { position: 'absolute', right: 10, top: 30, width: 38, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
 });

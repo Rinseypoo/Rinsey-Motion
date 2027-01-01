@@ -1,3 +1,4 @@
+import { LayoutId } from './layouts';
 import { Asset, Canvas, Project, UnsupportedVersionError, cleanName, newId, parseProject } from './model';
 
 /** Minimal file system the core needs. All paths are relative to one persistent root. */
@@ -166,6 +167,8 @@ export class MediaLibrary {
 
 export interface Settings {
   defaultCanvas: Canvas;
+  /** How the editor is arranged. */
+  layout?: LayoutId;
 }
 
 export const DEFAULT_SETTINGS: Settings = { defaultCanvas: { width: 1080, height: 1920, fps: 30 } };

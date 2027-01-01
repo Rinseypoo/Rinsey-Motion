@@ -91,7 +91,7 @@ export function SettingsScreen({ onBack, onSignOut }: { onBack: () => void; onSi
   const change = (defaultCanvas: Canvas) => {
     setCanvas(defaultCanvas);
     try {
-      settings.save({ defaultCanvas });
+      settings.save({ ...settings.load(), defaultCanvas });
     } catch (e) {
       Alert.alert('Could not save settings', String(e));
     }

@@ -1,44 +1,7 @@
-export interface ParamDef {
-  key: string;
-  label: string;
-  min: number;
-  max: number;
-  def: number;
-  /** Turns the parameter into a picker; the value is the index. */
-  choices?: string[];
-}
+import { EffectDef, ParamDef, fx, motion, p, pick } from './effectKit';
+import { MORE_EFFECTS } from './moreEffects';
 
-export type Category = 'Motion' | 'Blur' | 'Distort' | 'Stylize' | 'Color' | 'Frame' | 'Transition' | 'Mask' | '3D';
-
-export interface EffectDef {
-  type: string;
-  name: string;
-  category: Category;
-  params: ParamDef[];
-  /** Body of the SkSL program. Absent for motion effects and Gaussian blur. */
-  sksl?: string;
-  /** Works in the layer's own box, so it travels, turns and scales with the layer. */
-  onLayer?: boolean;
-}
-
-const p = (key: string, label: string, min: number, max: number, def: number): ParamDef => ({ key, label, min, max, def });
-const pick = (key: string, label: string, choices: string[], def = 0): ParamDef => ({
-  key,
-  label,
-  min: 0,
-  max: choices.length - 1,
-  def,
-  choices,
-});
-
-const motion = (type: string, name: string, params: ParamDef[]): EffectDef => ({ type, name, category: 'Motion', params });
-const fx = (type: string, name: string, category: Category, params: ParamDef[], sksl: string): EffectDef => ({
-  type,
-  name,
-  category,
-  params,
-  sksl,
-});
+export type { Category, EffectDef, ParamDef } from './effectKit';
 
 /*
  * Shaders work in canvas space. Lengths are percentages of the canvas, never pixels,
@@ -101,7 +64,7 @@ half4 main(float2 q) {
 }`),
 
   {
-    ...fx('tiles', 'Tiles', 'Distort', [
+    ...fx('tiles', 'Tiles', 'Repeat', [
     p('countX', 'Tile count X', 1, 12, 1),
     p('countY', 'Tile count Y', 1, 12, 1),
     p('scale', 'Scale (%)', 10, 400, 100),
@@ -134,7 +97,7 @@ half4 main(float2 q) {
 }`),
     onLayer: true,
   },
-  fx('mirror', 'Mirror', 'Distort', [pick('side', 'Keep', ['Left', 'Right', 'Top', 'Bottom']), p('center', 'Center', 5, 95, 50)], `
+  fx('mirror', 'Mirror', 'Repeat', [pick('side', 'Keep', ['Left', 'Right', 'Top', 'Bottom']), p('center', 'Center', 5, 95, 50)], `
 half4 main(float2 q) {
   float2 m = size * center * 0.01;
   if (side < 0.5) { if (q.x > m.x) q.x = 2.0 * m.x - q.x; }
@@ -143,7 +106,7 @@ half4 main(float2 q) {
   else { if (q.y < m.y) q.y = 2.0 * m.y - q.y; }
   return image.eval(q);
 }`),
-  fx('kaleidoscope', 'Kaleidoscope', 'Distort', [p('segments', 'Segments', 2, 24, 6), p('angle', 'Angle (°)', 0, 360, 0)], `
+  fx('kaleidoscope', 'Kaleidoscope', 'Repeat', [p('segments', 'Segments', 2, 24, 6), p('angle', 'Angle (°)', 0, 360, 0)], `
 half4 main(float2 q) {
   float2 v = q - size * 0.5;
   float wedge = 6.2831853 / floor(segments + 0.5);
@@ -237,7 +200,7 @@ half4 main(float2 q) {
   float b = block * 0.01 * size.x;
   return image.eval((floor(q / b) + 0.5) * b);
 }`),
-  fx('edges', 'Edge Detection', 'Stylize', [p('strength', 'Strength', 50, 600, 250)], `
+  fx('edges', 'Edge Detection', 'Drawing', [p('strength', 'Strength', 50, 600, 250)], `
 half4 main(float2 q) {
   float d = size.x / 540.0;
   half3 x = image.eval(q + float2(d, 0.0)).rgb - image.eval(q - float2(d, 0.0)).rgb;
@@ -385,6 +348,8 @@ half4 main(float2 q) {
 }`,
   ),
 );
+
+EFFECTS.push(...MORE_EFFECTS);
 
 export const effectDef = (type: string): EffectDef | undefined => EFFECTS.find((e) => e.type === type);
 

@@ -58,7 +58,14 @@ export function noise(t: number, seed: number): number {
   return hash(i) * (1 - k) + hash(i + 1) * k;
 }
 
-function applyMotion(type: string, v: Record<string, number>, t: number, out: Placement): void {
+/** Ease that runs from 0 to 1, fast at first. */
+const settle = (x: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+
+/** Which way Slide In and Slide Out go, in canvas percentages: left, right, top, bottom. */
+const SIDES = [[-110, 0], [110, 0], [0, -110], [0, 110]] as const;
+
+/** `t` is seconds since the layer started, and `length` is how long it lasts in seconds. */
+function applyMotion(type: string, v: Record<string, number>, t: number, out: Placement, length: number): void {
   const scaleBy = (factor: number) => {
     out.scaleX *= factor;
     out.scaleY *= factor;
@@ -102,6 +109,81 @@ function applyMotion(type: string, v: Record<string, number>, t: number, out: Pl
       scaleBy((v.from! + (v.to! - v.from!) * eased) / 100);
       return;
     }
+    case 'slidein':
+    case 'slideout': {
+      const away = type === 'slidein' ? 1 - settle(t / v.time!) : Math.pow(Math.max(0, Math.min(1, (t - (length - v.time!)) / v.time!)), 3);
+      const [x, y] = SIDES[Math.round(v.from!)] ?? SIDES[0];
+      out.x += x * away;
+      out.y += y * away;
+      return;
+    }
+    case 'popin': {
+      // Grows from nothing, goes a little past full size and settles back.
+      const x = Math.max(0, Math.min(1, t / v.time!));
+      const k = 1.70158 * (v.bounce! / 55);
+      const eased = 1 + (k + 1) * Math.pow(x - 1, 3) + k * Math.pow(x - 1, 2);
+      scaleBy(Math.max(0, eased));
+      return;
+    }
+    case 'spinin': {
+      const eased = settle(t / v.time!);
+      out.rotation += (1 - eased) * v.turns! * 360;
+      scaleBy(eased);
+      return;
+    }
+    case 'dropin': {
+      const x = Math.max(0, Math.min(1, t / v.time!));
+      // Falls, then bounces twice.
+      const n = 7.5625;
+      const at = x < 1 / 2.75 ? n * x * x : x < 2 / 2.75 ? n * (x - 1.5 / 2.75) ** 2 + 0.75 : x < 2.5 / 2.75 ? n * (x - 2.25 / 2.75) ** 2 + 0.9375 : n * (x - 2.625 / 2.75) ** 2 + 0.984375;
+      out.y -= (1 - at) * v.height!;
+      return;
+    }
+    case 'pulse':
+      scaleBy(1 + (v.amount! / 100) * (0.5 - 0.5 * Math.cos(TAU * v.rate! * t)));
+      return;
+    case 'heartbeat': {
+      const beat = (t * v.rate!) % 1;
+      const thump = (from: number) => (beat >= from && beat < from + 0.18 ? Math.sin((Math.PI * (beat - from)) / 0.18) : 0);
+      scaleBy(1 + (v.amount! / 100) * (thump(0) + 0.6 * thump(0.24)));
+      return;
+    }
+    case 'floaty':
+      out.y += Math.sin(TAU * v.rate! * t) * v.height!;
+      out.rotation += Math.sin(TAU * v.rate! * t * 0.5) * v.sway!;
+      return;
+    case 'drift':
+      out.x += v.speedX! * t;
+      out.y += v.speedY! * t;
+      return;
+    case 'orbit':
+      out.x += Math.cos(TAU * v.rate! * t) * v.radius!;
+      out.y += Math.sin(TAU * v.rate! * t) * v.radius!;
+      return;
+    case 'squash': {
+      const k = (v.amount! / 100) * Math.sin(TAU * v.rate! * t);
+      out.scaleX *= 1 + k;
+      out.scaleY *= 1 - k;
+      return;
+    }
+    case 'jitter': {
+      const step = Math.floor(t * v.rate!);
+      out.x += noise(step + 0.5, 4) * v.amount!;
+      out.y += noise(step + 0.5, 5) * v.amount!;
+      return;
+    }
+    case 'fade': {
+      const rising = v.fadeIn! > 0 ? Math.min(1, t / v.fadeIn!) : 1;
+      const falling = v.fadeOut! > 0 ? Math.min(1, Math.max(0, length - t) / v.fadeOut!) : 1;
+      out.opacity *= Math.min(rising, falling);
+      return;
+    }
+    case 'flicker':
+      out.opacity *= 1 - (v.amount! / 100) * Math.abs(noise(t * v.speed!, 6));
+      return;
+    case 'blink':
+      if ((t * v.rate!) % 1 >= v.shown! / 100) out.opacity = 0;
+      return;
   }
 }
 
@@ -122,7 +204,8 @@ export function describeFrame(clip: Clip, offset: number, fps: number): FrameDes
       const animated = effect.params[param.key];
       values[param.key] = animated ? valueAt(animated, at) : param.def;
     }
-    if (def.category === 'Motion') applyMotion(def.type, values, time, transform);
+    // An effect with no shader, other than the blur, moves or fades the layer.
+    if (!def.sksl && def.type !== 'gaussian') applyMotion(def.type, values, time, transform, clip.durationFrames / fps);
     else if (def.type === 'gaussian') blur += values.radius!;
     else {
       const uniforms: ShaderPass['uniforms'] = Object.fromEntries(def.params.map((param) => [uniformName(param.key), values[param.key]!]));

@@ -47,7 +47,7 @@ jobs:
   emulator-test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -66,7 +66,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: ./tools/smoke.sh
+          # Stops short of the job's own limit, so that the screenshots are still attached.
+          script: timeout 62m ./tools/smoke.sh
       - name: Attach screenshots to the release
         if: always()
         env:

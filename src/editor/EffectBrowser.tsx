@@ -10,14 +10,18 @@ import { color, glass, radius } from '../ui/theme';
 import { EffectThumbnail } from './thumbnails';
 
 const CATEGORIES: { id: Category; name: string; cover: string }[] = [
-  { id: '3D', name: '3D', cover: 'cube3d' },
-  { id: 'Mask', name: 'Masks', cover: 'shapemask' },
-  { id: 'Motion', name: 'Move / Transform', cover: 'oscillate' },
+  { id: 'Color', name: 'Color & Light', cover: 'gradientmap' },
+  { id: 'Drawing', name: 'Drawing & Edge', cover: 'neonedges' },
   { id: 'Blur', name: 'Blur', cover: 'zoomblur' },
   { id: 'Distort', name: 'Distortion / Warp', cover: 'twirl' },
-  { id: 'Color', name: 'Color & Light', cover: 'invert' },
-  { id: 'Stylize', name: 'Stylize', cover: 'aura' },
+  { id: 'Procedural', name: 'Procedural', cover: 'speedlines' },
+  { id: '3D', name: '3D', cover: 'cube3d' },
+  { id: 'Motion', name: 'Move / Transform', cover: 'oscillate' },
+  { id: 'Repeat', name: 'Repeat', cover: 'radialrepeat' },
+  { id: 'Mask', name: 'Matte / Mask / Key', cover: 'shapemask' },
+  { id: 'Opacity', name: 'Opacity / Visibility', cover: 'dissolve' },
   { id: 'Transition', name: 'Wipes', cover: 'radialwipe' },
+  { id: 'Stylize', name: 'Stylize', cover: 'aura' },
   { id: 'Frame', name: 'Border & Shadow', cover: 'border' },
 ];
 
@@ -133,7 +137,7 @@ const s = StyleSheet.create({
   name: { color: color.text, fontSize: 11, textAlign: 'center', marginTop: 4 },
   dim: { color: color.dim },
   categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  category: { ...glass, flexBasis: '48%', flexGrow: 1, height: 92, borderRadius: radius.m, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  category: { ...glass, flexBasis: '48%', flexGrow: 1, height: 80, borderRadius: radius.m, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   cover: { position: 'absolute', opacity: 0.35 },
   categoryName: { color: color.text, fontSize: 15, fontWeight: '800', textAlign: 'center' },
   count: { color: color.text, fontSize: 11, marginTop: 2 },

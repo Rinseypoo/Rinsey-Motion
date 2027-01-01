@@ -22,11 +22,17 @@ look() {
     adb shell input tap $at
     sleep 5
   done
+  # Still hung: the app is started again, so that one hang does not fail every later step.
+  echo 'A not responding dialog would not go away, so the app was restarted'
+  failed=1
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.MainActivity
+  sleep 8
 }
 tap() {
   look
   local at
-  if ! at=$(python3 tools/tap.py /tmp/ui.xml "$1"); then failed=1; shot "missing-${1// /_}"; return 1; fi
+  if ! at=$(python3 tools/tap.py /tmp/ui.xml "$1"); then failed=1; shot "missing-${1//[^A-Za-z0-9]/_}"; return 1; fi
   adb shell input tap $at
   sleep 2
 }
@@ -220,7 +226,8 @@ if open 'Smoke export'; then
         failed=1
       fi
       tap 'Add to timeline' && sleep 4 && shot 22-add-menu
-      if ! find_at 'Overlay' >/dev/null; then
+      # A slow test phone can be read before the choices have been drawn.
+      if ! find_at 'Overlay' >/dev/null && ! { sleep 6; find_at 'Overlay' >/dev/null; }; then
         echo 'The add button did not open its choices'
         failed=1
       fi
@@ -488,6 +495,94 @@ if open 'Smoke shapes'; then
   fi
 fi
 
+# New effects and a shape mask made for one layer, on screen and in the exported video.
+home
+if open 'Smoke new'; then
+  sleep 4
+  shot 80-new-effects
+  if tap 'Export'; then
+    tap 'Export'
+    saved=''
+    for _ in $(seq 1 120); do
+      saved=$(adb shell 'ls "/sdcard/Movies/Rinse Motion/" 2>/dev/null' | tr -d '\r' | grep '^Smoke new.*mp4$' | head -1)
+      [ -n "$saved" ] && break
+      sleep 5
+    done
+    sleep 5
+    if [ -n "$saved" ]; then
+      adb pull "/sdcard/Movies/Rinse Motion/$saved" shots/new.mp4
+      ffmpeg -loglevel error -ss 0.6 -i shots/new.mp4 -frames:v 1 shots/80-new-video.png 2>/dev/null || true
+    else
+      echo 'The video with the new effects was not exported'
+      failed=1
+    fi
+    tap 'Done'
+  fi
+  # The sections of the library, which draws a picture of every effect in them.
+  if tap 'Clip still.png' && tap 'Effects' && tap '+ Add Effect'; then
+    sleep 5
+    shot 81-library
+    n=82
+    for section in 'Color & Light' 'Drawing & Edge' 'Distortion / Warp' 'Procedural' 'Repeat' 'Matte / Mask / Key' 'Opacity / Visibility' 'Move / Transform'; do
+      if tap "$section"; then
+        sleep 14
+        shot $n-section
+        tap 'Close effect browser'
+        sleep 2
+      fi
+      n=$((n + 1))
+    done
+    tap 'Close effect browser'
+  fi
+fi
+
+# Masking a picture with a shape from the picker.
+home
+if open 'Smoke shapes' && tap 'Clip Square' && tap 'Mask'; then
+  shot 90-mask-panel
+  if tap 'Pick a mask shape'; then
+    sleep 3
+    tap 'Shapes page 2' && sleep 2 && tap 'Shape Star' && sleep 4 && shot 91-mask-added
+    tap 'Layer mask Exclude' && sleep 4 && shot 92-mask-exclude
+    tap 'Layer mask Include' && sleep 3
+    tap 'Move the mask' && sleep 3 && shot 93-mask-move
+  fi
+fi
+
+# The other layouts: choose each, open a layer's tools in it, and one tool.
+layout() {
+  tap 'Change layout' && sleep 2 && tap "$1" && sleep 4
+}
+home
+if open 'Smoke shapes'; then
+  tap 'Change layout' && sleep 2 && shot 94-change-layout
+  tap 'Cancel'
+  n=95
+  for name in 'CapCut' 'Blurrr' 'Node Video'; do
+    if layout "$name"; then
+      shot $n-a-layout
+      if tap 'Clip Square'; then
+        shot $n-b-clip-tools
+        tap 'Effects' && sleep 3 && shot $n-c-panel
+        tap 'Back to clip tools'
+        tap 'Close clip tools'
+      fi
+    fi
+    n=$((n + 1))
+  done
+  # The choice is still there after leaving the project and coming back.
+  home
+  if open 'Smoke still'; then
+    sleep 3
+    shot 98-layout-kept
+    if ! find_at 'Scrub bar' >/dev/null; then
+      echo 'The chosen layout was not kept'
+      failed=1
+    fi
+    layout 'Rinse Layout' && shot 99-rinse-again
+  fi
+fi
+
 home
 shot 55-home-logo
 adb shell input keyevent 3
@@ -497,6 +592,7 @@ sleep 4
 shot 56-app-icon
 
 adb logcat -d > shots/logcat.txt
+if grep 'Effects that did not compile' shots/logcat.txt; then failed=1; fi
 grep -nE 'FATAL EXCEPTION|ReactNativeJS|AndroidRuntime: ' shots/logcat.txt | head -80
 if grep -q 'FATAL EXCEPTION' shots/logcat.txt; then failed=1; fi
 if ! adb shell pidof $PKG >/dev/null; then echo 'App is not running at the end'; failed=1; fi

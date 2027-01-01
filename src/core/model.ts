@@ -92,6 +92,8 @@ export interface Clip {
   effects: Effect[];
   /** Makes this layer a mask for the layers under it, instead of being drawn. */
   mask?: 'include' | 'exclude';
+  /** For a mask: the one layer it cuts. Absent for a mask that cuts everything under it. */
+  maskFor?: string;
   /** Silences the clip's own sound, in the preview and in exports. */
   muted?: boolean;
 }

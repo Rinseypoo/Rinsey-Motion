@@ -3,6 +3,7 @@ import { Image, NativeScrollEvent, NativeSyntheticEvent, PanResponder, Pressable
 import { Target, keyframeFrames } from '../core/edit';
 import { isControl } from '../core/layers';
 import { ShapeGlyph } from './ShapePicker';
+import { Skin } from './skins';
 import { Asset, Project } from '../core/model';
 import { PlacedClip, clampFrame, extentFrames, moveClip, placedClips, setStart, snapStart, trimEnd, trimStart } from '../core/timeline';
 import { mediaUri } from '../platform/services';
@@ -25,6 +26,10 @@ const HOLD_MS = 280;
 const SLOP = 8;
 
 interface Props {
+  /** The colors of the layout being used. */
+  skin: Skin['timeline'];
+  /** Room to leave under the rows for a button floating over them when nothing is selected. */
+  gap?: number;
   project: Project;
   frame: number;
   pxPerSecond: number;
@@ -179,7 +184,7 @@ export const TIMELINE_HEIGHT = RULER + 128 + 4;
 export const compactHeight = (pxPerSecond: number) => RULER + rowHeight(pxPerSecond) + 4;
 
 export function Timeline(props: Props) {
-  const { project, frame, pxPerSecond, selectedId, checked, compact } = props;
+  const { project, frame, pxPerSecond, selectedId, checked, compact, skin, gap = ADD_GAP } = props;
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const layers = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const userScrolling = useRef(false);
@@ -224,7 +229,7 @@ export function Timeline(props: Props) {
   const count = project.clips.length;
   const selectedLayer = project.clips.findIndex((c) => c.id === selectedId);
   // With nothing selected the tool box is gone, and the rows take all of the space it leaves.
-  const rowsHeight = compact ? row : Math.max(TIMELINE_HEIGHT - RULER - 4, height - RULER - 4 - (selectedLayer < 0 ? ADD_GAP : 0));
+  const rowsHeight = compact ? row : Math.max(TIMELINE_HEIGHT - RULER - 4, height - RULER - 4 - (selectedLayer < 0 ? gap : 0));
   // Layers stack up from the bottom of the space.
   const stack = Math.max(count * row, rowsHeight);
   const topOf = (layer: number) => stack - (layer + 1) * row;
@@ -259,7 +264,7 @@ export function Timeline(props: Props) {
 
   return (
     <View
-      style={s.root}
+      style={[s.root, { backgroundColor: skin.background, borderColor: skin.line }]}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         setSize({ width, height });
@@ -289,7 +294,7 @@ export function Timeline(props: Props) {
           <View style={{ width: length + 2 * HANDLE }}>
             <Pressable onPress={() => props.onSelect(null)} style={s.ruler}>
               {ticks.map((t) => (
-                <Text key={t} style={[s.tick, { left: HANDLE + t * pxPerSecond }]}>
+                <Text key={t} style={[s.tick, { left: HANDLE + t * pxPerSecond, color: skin.tick }]}>
                   {t}s
                 </Text>
               ))}
@@ -333,10 +338,10 @@ export function Timeline(props: Props) {
                             width: wide,
                             height: row - 4,
                             justifyContent: row >= 44 ? 'flex-start' : 'center',
-                            backgroundColor:
-                              c.kind === 'null' ? '#6B5318' : c.kind === 'group' ? '#5A2D82' : sound ? '#1F4E8C' : asset?.kind === 'video' ? '#3B2F6B' : '#14505C',
+                            backgroundColor: skin.clip[c.kind ?? (c.shape ? 'shape' : asset?.kind === 'video' ? 'video' : 'image')],
+                            borderColor: skin.line,
                           },
-                          selected && s.selected,
+                          selected && [s.selected, { borderColor: skin.selected }],
                           ticked && s.ticked,
                           lifted && s.lifted,
                         ]}>
@@ -420,7 +425,7 @@ export function Timeline(props: Props) {
           </View>
         </Pressable>
       </ScrollView>
-      <View pointerEvents="none" style={[s.playhead, { left: width / 2 - 1 }]} />
+      <View pointerEvents="none" style={[s.playhead, { left: width / 2 - 1, backgroundColor: skin.playhead }]} />
     </View>
   );
 }

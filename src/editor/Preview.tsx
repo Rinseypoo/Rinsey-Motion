@@ -18,6 +18,9 @@ import { SHAPE_PIXELS, shapeImage } from './shapeImage';
 
 /** Compiled once; an effect that fails to compile is reported instead of silently ignored. */
 const programs = new Map(EFFECTS.filter((e) => e.sksl).map((e) => [e.type, Skia.RuntimeEffect.Make(shaderSource(e))]));
+// The device test reads this, so an effect one phone cannot compile is found without using it.
+const failed = [...programs].filter(([, program]) => !program).map(([type]) => type);
+console.log(failed.length ? `Effects that did not compile: ${failed.join(', ')}` : `All ${programs.size} effect programs compiled`);
 
 interface Size {
   width: number;

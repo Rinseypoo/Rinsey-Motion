@@ -91,6 +91,41 @@ export function addShape(p: Project, shape: string, at: number): { project: Proj
   return { project: { ...p, clips: [...p.clips, added] }, id: added.id };
 }
 
+/**
+ * A shape that cuts only one layer. It goes just above that layer, lasts as long as it does,
+ * and starts in the middle of it.
+ */
+export function addMaskShape(p: Project, targetId: string, shape: string): { project: Project; id: string | null } {
+  const i = indexOf(p, targetId);
+  const target = p.clips[i];
+  if (!target || !isPicture(target) || target.mask) return { project: p, id: null };
+  const { x, y, scaleX } = target.transform;
+  const transform = defaultTransform();
+  transform.x = still(x.value);
+  transform.y = still(y.value);
+  transform.scaleX = still(Math.round(scaleX.value * 0.7));
+  transform.scaleY = still(Math.round(scaleX.value * 0.7));
+  const added: Clip = {
+    id: newId('clip'),
+    assetId: '',
+    shape,
+    fill: '#FFFFFF',
+    name: `${shapeName(shape)} mask`,
+    mask: 'include',
+    maskFor: targetId,
+    parentId: target.parentId,
+    groupId: target.groupId,
+    start: target.start,
+    inFrame: 0,
+    durationFrames: target.durationFrames,
+    transform,
+    effects: [],
+  };
+  const clips = [...p.clips];
+  clips.splice(i + 1, 0, added);
+  return { project: { ...p, clips }, id: added.id };
+}
+
 const indexOf = (p: Project, id: string) => p.clips.findIndex((c) => c.id === id);
 
 function replaceAt(p: Project, index: number, ...next: Clip[]): Project {
@@ -107,18 +142,26 @@ export function splitClip(p: Project, clipId: string, frame: number): Project {
   const offset = Math.round(frame) - c.startFrame;
   if (offset <= 0 || offset >= c.durationFrames) return p;
   const base = p.clips[i]!;
-  return replaceAt(
-    p,
-    i,
-    { ...base, durationFrames: offset },
-    {
-      ...base,
-      id: newId('clip'),
-      start: base.start + offset,
-      inFrame: base.inFrame + offset,
-      durationFrames: base.durationFrames - offset,
-    },
-  );
+  const second: Clip = {
+    ...base,
+    id: newId('clip'),
+    start: base.start + offset,
+    inFrame: base.inFrame + offset,
+    durationFrames: base.durationFrames - offset,
+  };
+  const split = replaceAt(p, i, { ...base, durationFrames: offset }, second);
+  // Masks made for this layer are cut at the same moment, so both parts keep theirs.
+  const at = base.start + offset;
+  const clips = split.clips.flatMap((m): Clip[] => {
+    if (m.maskFor !== clipId || m.start + m.durationFrames <= at) return [m];
+    if (m.start >= at) return [{ ...m, maskFor: second.id }];
+    const first = at - m.start;
+    return [
+      { ...m, durationFrames: first },
+      { ...m, id: newId('clip'), maskFor: second.id, start: at, inFrame: m.inFrame + first, durationFrames: m.durationFrames - first },
+    ];
+  });
+  return { ...split, clips };
 }
 
 /** Positive delta removes frames from the clip's start; negative brings them back. */
@@ -158,7 +201,9 @@ export function duplicateClip(p: Project, clipId: string): Project {
   const i = indexOf(p, clipId);
   if (i < 0) return p;
   const original = p.clips[i]!;
-  const all = [original, ...membersOf(p.clips, clipId)];
+  const own = [original, ...membersOf(p.clips, clipId)];
+  // The masks made for a copied layer are copied with it.
+  const all = [...own, ...p.clips.filter((c) => c.maskFor && !own.includes(c) && own.some((o) => o.id === c.maskFor))];
   const ids = new Map(all.map((c) => [c.id, newId('clip')]));
   const taken = [...p.clips];
   const copies = p.clips
@@ -168,6 +213,7 @@ export function duplicateClip(p: Project, clipId: string): Project {
       // Links inside the copy point at the copies; links to anything outside stay as they were.
       if (c.parentId && ids.has(c.parentId)) copy.parentId = ids.get(c.parentId);
       if (c.groupId && ids.has(c.groupId)) copy.groupId = ids.get(c.groupId);
+      if (c.maskFor && ids.has(c.maskFor)) copy.maskFor = ids.get(c.maskFor);
       if (c.kind) copy.name = nextName(taken, c.kind);
       taken.push(copy);
       return copy;
@@ -191,6 +237,8 @@ export function deleteClip(p: Project, clipId: string): Project {
     gone.add(id);
     id = group.groupId;
   }
+  // A mask made for a layer goes with it.
+  for (const c of p.clips) if (c.maskFor && gone.has(c.maskFor)) gone.add(c.id);
   const survivor = (id: string | undefined, key: 'parentId' | 'groupId') => {
     while (id && gone.has(id)) id = p.clips.find((c) => c.id === id)?.[key];
     return id;
@@ -253,6 +301,8 @@ export function setStart(p: Project, clipId: string, start: number): Project {
   if (i < 0) return p;
   const c = p.clips[i]!;
   const moving = new Set([clipId, ...(c.kind === 'group' ? membersOf(p.clips, clipId).map((m) => m.id) : [])]);
+  // A mask made for a layer keeps its place against it.
+  for (const o of p.clips) if (o.maskFor && moving.has(o.maskFor)) moving.add(o.id);
   const earliest = Math.min(...p.clips.filter((o) => moving.has(o.id)).map((o) => o.start));
   const by = Math.max(-earliest, Math.round(start) - c.start);
   if (by === 0) return p;

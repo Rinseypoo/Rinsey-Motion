@@ -30,6 +30,23 @@ const SHOW: Record<string, Record<string, number>> = {
   swing3d: { amount: 50 },
   cube3d: { scale: 70 },
   extrude3d: { depth: 30, rotY: 40 },
+  outline: { width: 4 },
+  halo: { reach: 10 },
+  halftone: { cell: 5 },
+  hatch: { cell: 4 },
+  linescreen: { cell: 4 },
+  glasstiles: { block: 18 },
+  frosted: { amount: 4, detail: 80 },
+  wavecustom: { ampX: 6, ampY: 4 },
+  echo: { reach: 9 },
+  snow: { count: 7, reach: 22 },
+  sparkles: { count: 5, reach: 80 },
+  slidein: { time: 1 },
+  slideout: { time: 2.8 },
+  popin: { time: 0.8 },
+  spinin: { time: 0.8 },
+  dropin: { time: 0.8 },
+  fade: { fadeIn: 0.8 },
 };
 
 function sample(def: EffectDef): Clip {
