@@ -2,11 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { Fill, Skia, drawAsImage } from '@shopify/react-native-skia';
 import { TRANSFORM_DEFAULTS } from '../core/model';
 import { frameAt } from '../platform/exporter';
+import { keepPicture, keptPicture } from '../platform/pictures';
 import { Scene } from './Preview';
 
 /** Height the picture is kept at: enough for the tallest timeline row on a sharp screen. */
 const HEIGHT = 144;
-const cache = new Map<string, { uri: string; aspect: number }>();
+type Thumb = { uri: string; aspect: number };
+const cache = new Map<string, Thumb>();
+/** The one made before, from memory or from the phone's storage. */
+function made(uri: string): Thumb | undefined {
+  const found = cache.get(uri) ?? keptPicture<Thumb>(`video ${uri}`) ?? undefined;
+  if (found) cache.set(uri, found);
+  return found;
+}
 /** Decoders are scarce, so one picture is read at a time. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -42,17 +50,22 @@ async function read(uri: string) {
 
 /** A picture from near the start of a video, for its timeline block. */
 export function useVideoThumb(uri: string | null) {
-  const [thumb, setThumb] = useState(() => (uri ? cache.get(uri) : undefined));
+  const [thumb, setThumb] = useState(() => (uri ? made(uri) : undefined));
 
   useEffect(() => {
     if (!uri) return setThumb(undefined);
     let live = true;
     queue = queue
       .then(async () => {
-        const made = cache.get(uri) ?? (live ? await read(uri) : null);
-        if (!made) return;
-        cache.set(uri, made);
-        if (live) setThumb(made);
+        let thumb: Thumb | null | undefined = made(uri);
+        if (!thumb && live) {
+          thumb = await read(uri);
+          if (thumb) {
+            cache.set(uri, thumb);
+            keepPicture(`video ${uri}`, thumb);
+          }
+        }
+        if (thumb && live) setThumb(thumb);
       })
       // The block keeps its plain colour.
       .catch((e) => console.log(`video picture failed: ${String(e)}`));

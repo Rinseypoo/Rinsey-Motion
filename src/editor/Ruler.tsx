@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
-import Svg, { Line } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
+import { steady } from '../ui/steady';
 import { color, glass, radius } from '../ui/theme';
 import { NumberEntry } from './NumberEntry';
 
@@ -28,7 +29,7 @@ const stepFor = (min: number, max: number) => (max - min > 50 ? 1 : max - min > 
 const perPoint = (min: number, max: number) => Math.min(1, (max - min) / 300);
 
 /** A tape of tick marks that slides under a fixed needle. Drag right to turn the value up. */
-export function Ruler(props: Props) {
+export const Ruler = steady(function Ruler(props: Props) {
   const [width, setWidth] = useState(0);
   const live = useRef(props);
   live.current = props;
@@ -69,7 +70,12 @@ export function Ruler(props: Props) {
   const travel = (props.value - props.min) / (props.rate ?? (perPoint(props.min, props.max) || 1));
   const offset = ((travel % SPACING) + SPACING) % SPACING;
   const middle = width / 2;
-  const ticks = Array.from({ length: Math.ceil(width / SPACING) }, (_, i) => offset + i * SPACING);
+  // The marks fade toward the ends. Each shade is drawn as one path.
+  const marks = ['', '', ''];
+  for (let x = offset; x < width; x += SPACING) {
+    const near = Math.max(0, 1 - Math.abs(x - middle) / (middle || 1));
+    marks[Math.min(2, Math.floor(near * 3))] += `M${x.toFixed(1)} 8V${HEIGHT - 8}`;
+  }
   const digits = stepFor(props.min, props.max) < 0.1 ? 2 : 1;
 
   return (
@@ -90,9 +96,7 @@ export function Ruler(props: Props) {
         accessibilityLabel={props.label}>
         <View pointerEvents="none">
           <Svg width={width} height={HEIGHT}>
-            {ticks.map((x, i) => (
-              <Line key={i} x1={x} y1={8} x2={x} y2={HEIGHT - 8} stroke={color.text} strokeWidth={1} opacity={0.08 + 0.4 * Math.max(0, 1 - Math.abs(x - middle) / (middle || 1))} />
-            ))}
+            {marks.map((d, i) => (d ? <Path key={i} d={d} stroke={color.text} strokeWidth={1} opacity={0.15 + 0.14 * i} fill="none" /> : null))}
           </Svg>
         </View>
         <View pointerEvents="none" style={[s.needle, { left: middle - 1 }]} />
@@ -114,7 +118,7 @@ export function Ruler(props: Props) {
       </NumberEntry>
     </View>
   );
-}
+});
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -7,13 +7,13 @@ import { color, radius } from '../ui/theme';
 
 const ACROSS = 6;
 
-export function ShapeGlyph({ shape, size, fill = SHAPE_FILL }: { shape: string; size: number; fill?: string }) {
+export const ShapeGlyph = React.memo(function ShapeGlyph({ shape, size, fill = SHAPE_FILL }: { shape: string; size: number; fill?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
       <Path d={shapePath(shape)} fill={fill} />
     </Svg>
   );
-}
+});
 
 /** Every shape, a page at a time, swiped across. */
 export function ShapePicker({ title, onClose, onPick }: { title: string; onClose: () => void; onPick: (shape: string) => void }) {
@@ -35,7 +35,7 @@ export function ShapePicker({ title, onClose, onPick }: { title: string; onClose
           {width > 0 &&
             SHAPE_PAGES.map((shapes, i) => (
               <View key={i} style={[s.page, { width }]}>
-                {shapes.map((shape) => (
+                {Math.abs(i - page) <= 1 && shapes.map((shape) => (
                   <Pressable
                     key={shape.id}
                     style={({ pressed }) => [s.cell, { width: cell, height: cell }, pressed && s.pressed]}

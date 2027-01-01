@@ -14,6 +14,7 @@ import { importMedia } from '../platform/importMedia';
 import { library, mediaUri, projects, settings } from '../platform/services';
 import { AssetRow } from '../screens/LibraryScreens';
 import { Button, Header, Icon, IconButton, IconName, RenameSheet, Sheet, s as kit } from '../ui/kit';
+import { Held } from '../ui/steady';
 import { color, glass, glow, radius } from '../ui/theme';
 import { ClipMenu, Tool } from './ClipMenu';
 import { CurveEditor } from './CurveEditor';
@@ -63,6 +64,10 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   const frame = T.clampFrame(project, rawFrame);
   const [zoom, setZoom] = useState(initial.view.pxPerSecond);
   const [playing, setPlaying] = useState(false);
+  // The timeline is being swiped, so the playhead is moving under a finger.
+  const [scrubbing, setScrubbing] = useState(false);
+  // The picture fills the screen, with only what is needed to play it.
+  const [full, setFull] = useState(false);
   const [selectedId, setSelected] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [libraryAssets, setLibraryAssets] = useState<Asset[] | null>(null);
@@ -72,7 +77,10 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   // The layers waiting for a null to be picked for them.
   const [linking, setLinking] = useState<string[] | null>(null);
   const [status, setStatus] = useState<{ error: string | null; saved: boolean }>({ error: null, saved: true });
-  const [saver] = useState(() => new Autosaver(projects, initial, (error, saved) => setStatus({ error, saved })));
+  const [saver] = useState(
+    // The same status again is not a change, which spares a redraw on every edit.
+    () => new Autosaver(projects, initial, (error, saved) => setStatus((was) => (was.error === error && was.saved === saved ? was : { error, saved }))),
+  );
 
   const latest = useRef(project);
   latest.current = { ...project, view: { playheadFrame: frame, pxPerSecond: zoom } };
@@ -89,8 +97,9 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     const o = opened.current;
     if (!dirty.current && o.project === project && o.frame === frame && o.zoom === zoom) return;
     dirty.current = true;
-    if (!playing) saver.schedule(latest.current);
-  }, [project, frame, zoom, playing]);
+    // Nor while a finger is still moving something: it is saved when the finger lifts.
+    if (!playing && !draft) saver.schedule(latest.current);
+  }, [project, frame, zoom, playing, !!draft]);
 
   const close = () => {
     setPlaying(false);
@@ -99,7 +108,8 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   };
   const backRef = useRef(close);
   backRef.current = () => {
-    if (graph) setGraph(false);
+    if (full) setFull(false);
+    else if (graph) setGraph(false);
     else if (panel) closePanel();
     else if (selectedId) setSelected(null);
     else if (rawChecked.length) setChecked([]);
@@ -126,13 +136,28 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
 
   const historyRef = useRef(history);
   historyRef.current = history;
-  const live = (op: (p: Project) => Project) => {
-    setPlaying(false);
+  // A finger reports faster than the screen is redrawn, so only its latest position is worked
+  // out, once for each redraw.
+  const pending = useRef<((p: Project) => Project) | null>(null);
+  const waiting = useRef(0);
+  const show = () => {
+    if (waiting.current) cancelAnimationFrame(waiting.current);
+    waiting.current = 0;
+    const op = pending.current;
+    pending.current = null;
+    if (!op) return;
     // Always built on the committed state, so a drag never compounds.
     draftRef.current = op(historyRef.current.present);
     setDraft(draftRef.current);
   };
+  useEffect(() => () => cancelAnimationFrame(waiting.current), []);
+  const live = (op: (p: Project) => Project) => {
+    setPlaying(false);
+    pending.current = op;
+    if (!waiting.current) waiting.current = requestAnimationFrame(show);
+  };
   const done = () => {
+    show();
     const next = draftRef.current;
     draftRef.current = null;
     setDraft(null);
@@ -535,7 +560,10 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       );
     }
     const keyframed = panel === 'transform' || effectPanel;
-    return (
+    // Redrawing every control thirty times a second is most of what made playing stutter. The
+    // graph stays live, as its dot follows the playhead.
+    const still = (playing || scrubbing) && !graphOpen;
+    const tools = (
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <View style={s.column}>
           {side('back', 'Back to clip tools', closePanel)}
@@ -595,11 +623,27 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
         </View>
       </View>
     );
+    return (
+      <>
+        <Held held={still}>{tools}</Held>
+        {/* What it shows is from before the playhead moved, so the first touch only stops it. */}
+        {still && (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPressIn={() => {
+              setPlaying(false);
+              setScrubbing(false);
+            }}
+            accessibilityLabel="Stop playing"
+          />
+        )}
+      </>
+    );
   };
 
   const timeText = `${T.formatTime(frame, project.fps)} / ${T.formatTime(length, project.fps)}`;
   const step = (icon: IconName, label: string, onPress: () => void, disabled = false, tint = skin.text) => (
-    <IconButton icon={icon} label={label} disabled={disabled} onPress={onPress} tint={tint} />
+    <IconButton small icon={icon} label={label} disabled={disabled} onPress={onPress} tint={tint} />
   );
   const undoRedo = (
     <>
@@ -648,18 +692,21 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       );
     }
     return (
-      <>
-        <View style={[s.transport, layout === 'blurrr' && s.lightBar]}>
-          {undoRedo}
-          {frames}
-          {zooms}
-        </View>
-        <Text style={[s.time, { color: skin.dim }]}>{timeText}</Text>
-      </>
+      <View style={[s.transport, layout === 'blurrr' && s.lightBar]}>
+        {undoRedo}
+        {/* The time on two lines, inside the bar, so that it needs no row of its own. */}
+        <Text style={[s.time, { color: skin.dim }]}>
+          {T.formatTime(frame, project.fps)}
+          {'\n'}
+          {T.formatTime(length, project.fps)}
+        </Text>
+        {frames}
+        {zooms}
+      </View>
     );
   };
 
-  const graphHeight = TIMELINE_HEIGHT + BOX_HEIGHT - compactHeight(zoom);
+  const graphHeight = GRAPH_HEIGHT - compactHeight(zoom);
   const boxStyle = [s.box, !!skin.panel && { backgroundColor: skin.panel }, graphOpen && { height: graphHeight }];
 
   const timeline = (
@@ -681,7 +728,11 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
       }}
       onSelect={select}
       onScrub={setFrame}
-      onScrubStart={() => setPlaying(false)}
+      onScrubStart={() => {
+        setPlaying(false);
+        setScrubbing(true);
+      }}
+      onScrubEnd={() => setScrubbing(false)}
       onTrim={(id, edge, delta) => apply((p) => (edge === 'start' ? T.trimStart : T.trimEnd)(p, id, delta))}
       onArrange={(id, start, layer) => {
         if (panel) closePanel();
@@ -726,43 +777,61 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
 
   return (
     <View style={{ flex: 1, backgroundColor: skin.background }}>
-      <Header
-        title={project.name}
-        onBack={close}
-        tint={skin.text}
-        right={
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Pressable onPress={() => setRenaming(true)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel="Rename project">
-              {/* Two short lines, which leaves the project's name room to be read. */}
-              <Text style={{ color: status.error ? color.danger : skin.dim, fontSize: 11, textAlign: 'right' }}>
-                {status.error ? 'Not saved!' : status.saved ? 'Saved' : 'Saving…'}
-                {'\n'}Rename
-              </Text>
-            </Pressable>
-            <IconButton icon="layout" label="Change layout" onPress={() => { setPlaying(false); setChoosingLayout(true); }} tint={skin.text} />
-            <Pressable
-              style={[s.export, { backgroundColor: skin.exportFill }, layout === 'rinse' && glow, !length && { opacity: 0.3 }]}
-              disabled={!length}
-              onPress={() => {
-                setPlaying(false);
-                saveNow();
-                setExporting(true);
-              }}
-              accessibilityRole="button">
-              <Text style={{ color: skin.exportText, fontWeight: '700' }}>Export</Text>
-            </Pressable>
-          </View>
-        }
-      />
-      {!!status.error && <Text style={s.error}>{status.error}</Text>}
+      {/* Left as it is while the playhead moves: nothing in it follows the playhead. */}
+      {!full && (
+        <Held held={playing || scrubbing}>
+          <Header
+            slim
+            title={project.name}
+            onBack={close}
+            tint={skin.text}
+            right={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Pressable onPress={() => setRenaming(true)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel="Rename project">
+                  {/* Two short lines, which leaves the project's name room to be read. */}
+                  <Text style={{ color: status.error ? color.danger : skin.dim, fontSize: 11, textAlign: 'right' }}>
+                    {status.error ? 'Not saved!' : status.saved ? 'Saved' : 'Saving…'}
+                    {'\n'}Rename
+                  </Text>
+                </Pressable>
+                <IconButton icon="layout" label="Change layout" onPress={() => { setPlaying(false); setChoosingLayout(true); }} tint={skin.text} />
+                <Pressable
+                  style={[s.export, { backgroundColor: skin.exportFill }, layout === 'rinse' && glow, !length && { opacity: 0.3 }]}
+                  disabled={!length}
+                  onPress={() => {
+                    setPlaying(false);
+                    saveNow();
+                    setExporting(true);
+                  }}
+                  accessibilityRole="button">
+                  <Text style={{ color: skin.exportText, fontWeight: '700' }}>Export</Text>
+                </Pressable>
+              </View>
+            }
+          />
+        </Held>
+      )}
+      {!full && !!status.error && <Text style={s.error}>{status.error}</Text>}
 
-      {/* Unmounted during export, which frees the phone's video decoder for it. */}
-      {exporting ? <View style={{ flex: 1 }} /> : <Preview project={project} frame={frame} playing={playing} selectedId={selectedId} moving={moving} onFrame={setFrame} onEnd={() => setPlaying(false)} />}
+      <View style={{ flex: 1 }}>
+        {/* Unmounted during export, which frees the phone's video decoder for it. */}
+        {!exporting && <Preview project={project} frame={frame} playing={playing} selectedId={full ? null : selectedId} moving={moving} onFrame={setFrame} onEnd={() => setPlaying(false)} />}
+        <Pressable style={s.expand} onPress={() => setFull(!full)} accessibilityRole="button" accessibilityLabel={full ? 'Leave full screen' : 'Full screen'}>
+          <Icon name={full ? 'shrink' : 'expand'} size={18} tint="#FFFFFF" />
+        </Pressable>
+      </View>
 
-      {controls()}
+      {full ? (
+        <View style={s.fullBar}>
+          <ScrubBar frame={frame} total={length} time={timeText} tint={skin.dim} onSeek={seek} />
+          <View style={s.fullRow}>{frames}</View>
+        </View>
+      ) : (
+        controls()
+      )}
 
       {/* One height whether or not the tool box shows, so the picture above never changes size. */}
-      <View style={s.lower}>{lower()}</View>
+      {!full && <View style={[s.lower, graphOpen && { height: GRAPH_HEIGHT }]}>{lower()}</View>}
 
       {choosingLayout && <LayoutPicker value={layout} onPick={chooseLayout} onClose={() => setChoosingLayout(false)} />}
 
@@ -833,21 +902,26 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
   );
 }
 
-const BOX_HEIGHT = 224;
+const BOX_HEIGHT = 198;
+/** While the graph is open the tools take more of the screen, as a curve needs room. */
+const GRAPH_HEIGHT = 376;
 
 const s = StyleSheet.create({
-  transport: { ...glass, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginHorizontal: 8, borderRadius: radius.pill },
-  time: { color: color.dim, textAlign: 'center', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'], marginVertical: 1 },
+  transport: { ...glass, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4, marginHorizontal: 6, borderRadius: radius.pill },
+  time: { color: color.dim, textAlign: 'center', fontSize: 10, lineHeight: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   error: { color: color.danger, paddingHorizontal: 16, fontSize: 12 },
   lower: { height: TIMELINE_HEIGHT + BOX_HEIGHT },
+  expand: { position: 'absolute', right: 8, bottom: 8, width: 34, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
+  fullBar: { gap: 4, paddingBottom: 8 },
+  fullRow: { flexDirection: 'row', justifyContent: 'center', gap: 28 },
   box: { ...glass, height: BOX_HEIGHT, marginHorizontal: 4, borderRadius: radius.m, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, overflow: 'hidden' },
-  add: { position: 'absolute', right: 14, bottom: 12, alignItems: 'flex-end', gap: 8 },
+  add: { position: 'absolute', right: 14, bottom: 12, alignItems: 'flex-end', gap: 6 },
   // These float over the timeline, so they are solid enough to read.
-  addItem: { ...glass, backgroundColor: 'rgba(32,27,52,0.95)', flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 140, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.pill },
+  addItem: { ...glass, backgroundColor: 'rgba(32,27,52,0.95)', flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 140, paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.pill },
   fab: { width: 54, height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent, ...glow },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 8 },
   column: { width: 48, borderRightWidth: 1, borderRightColor: color.line, alignItems: 'center', justifyContent: 'space-evenly' },
-  side: { width: 44, height: 36, alignItems: 'center', justifyContent: 'center' },
+  side: { width: 44, height: 30, alignItems: 'center', justifyContent: 'center' },
   arrange: { ...glass, width: 96, height: 76, gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.m },
   arrangeAll: { flexGrow: 1, justifyContent: 'center', padding: 8 },
   bar: { ...glass, backgroundColor: 'rgba(32,27,52,0.95)', position: 'absolute', left: 8, right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, borderRadius: radius.l },

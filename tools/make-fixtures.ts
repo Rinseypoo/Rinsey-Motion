@@ -185,3 +185,24 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   p = setParam(p, holder.id, { prop: 'rotationY' }, 0, 45);
   save({ ...p, id: 'smoke9', view: { playheadFrame: 15, pxPerSecond: 60 } }, 8);
 }
+
+// Eighteen seconds of layers with effects, long enough to time playing, dragging and swiping.
+{
+  const video = asset('a2', 'media/clip.mp4', 'video', 360, 640);
+  const image = (id: string) => asset(id, 'media/still.png', 'image', 540, 960);
+  let p = addAssets(createProject('Smoke long', { width: 1080, height: 1920, fps: 30 }, 1000), [video]);
+  for (let i = 1; i < 6; i++) p = addAssets(p, [video]);
+  const parts = p.clips.map((c) => c.id);
+  p = addEffect(p, parts[0]!, 'rgbsplit');
+  p = addEffect(p, parts[1]!, 'wave');
+  for (let i = 0; i < 6; i++) {
+    p = addAssets(p, [{ ...image(`s${i}`), name: `sticker${i}.png` }], i * 30, 22);
+    const top = p.clips[p.clips.length - 1]!.id;
+    p = setParam(setParam(p, top, { prop: 'x' }, 0, ((i % 3) - 1) * 30), top, { prop: 'y' }, 0, i < 3 ? -30 : 30);
+    p = toggleKeyframe(p, top, [{ prop: 'rotation' }], 0);
+    p = setParam(p, top, { prop: 'rotation' }, 89, 90);
+  }
+  p = { ...p, id: 'smoke12', updatedAt: 1, revision: 1, view: { playheadFrame: 0, pxPerSecond: 60 } };
+  fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
+  fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
+}

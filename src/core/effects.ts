@@ -351,7 +351,6 @@ half4 main(float2 q) {
 
 EFFECTS.push(...MORE_EFFECTS);
 
-export const effectDef = (type: string): EffectDef | undefined => EFFECTS.find((e) => e.type === type);
 
 /** Parameter names that clash with SkSL words get a trailing underscore. */
 export const uniformName = (key: string): string => (key === 'length' || key === 'repeat' ? `${key}_` : key);
@@ -835,3 +834,10 @@ half4 main(float2 coord) {
   ),
   onLayer: true,
 });
+
+// Looked up many times for every frame drawn. Made on the first look, once every effect is in the list.
+let byType: Map<string, EffectDef> | undefined;
+export function effectDef(type: string): EffectDef | undefined {
+  byType ??= new Map(EFFECTS.map((e) => [e.type, e]));
+  return byType.get(type);
+}

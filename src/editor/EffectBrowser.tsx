@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { useImage } from '@shopify/react-native-skia';
 import { Category, EFFECTS, EffectDef, effectDef } from '../core/effects';
 import { readList, writeList } from '../core/presets';
 import { store } from '../platform/services';
@@ -45,6 +46,8 @@ export function EffectBrowser({ onClose, onPick }: Props) {
   const [query, setQuery] = useState<string | null>(null);
   const [recent] = useState(() => readList<string>(store, RECENT).flatMap((t) => effectDef(t) ?? []));
   const { width } = useWindowDimensions();
+  // Loaded once here, for all the pictures to be drawn from.
+  const source = useImage(require('../../assets/sample.png'));
   const cell = Math.floor((width - 16 * 2 - 10 * 3) / 4);
 
   const grid = (list: EffectDef[]) => (
@@ -59,7 +62,7 @@ export function EffectBrowser({ onClose, onPick }: Props) {
             remember(e.type);
             onPick(e.type);
           }}>
-          <EffectThumbnail def={e} size={cell} />
+          <EffectThumbnail def={e} size={cell} source={source} />
           <Text numberOfLines={2} style={s.name}>
             {e.name}
           </Text>
@@ -111,7 +114,7 @@ export function EffectBrowser({ onClose, onPick }: Props) {
                   {CATEGORIES.map((c) => (
                     <Pressable key={c.id} style={s.category} onPress={() => setCategory(c.id)} accessibilityRole="button" accessibilityLabel={c.name}>
                       <View style={s.cover}>
-                        <EffectThumbnail def={effectDef(c.cover)!} size={(width - 16 * 2 - 8) / 2} />
+                        <EffectThumbnail def={effectDef(c.cover)!} size={(width - 16 * 2 - 8) / 2} source={source} />
                       </View>
                       <Text style={s.categoryName}>{c.name}</Text>
                       <Text style={s.count}>{EFFECTS.filter((e) => e.category === c.id).length} effects</Text>

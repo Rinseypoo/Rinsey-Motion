@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, NativeScrollEvent, NativeSyntheticEvent, PanResponder, Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Target, keyframeFrames } from '../core/edit';
 import { isControl } from '../core/layers';
@@ -8,6 +8,7 @@ import { Asset, Project } from '../core/model';
 import { PlacedClip, clampFrame, extentFrames, moveClip, placedClips, setStart, snapStart, trimEnd, trimStart } from '../core/timeline';
 import { mediaUri } from '../platform/services';
 import { Icon } from '../ui/kit';
+import { steady } from '../ui/steady';
 import { color, radius } from '../ui/theme';
 import { useVideoThumb } from './videoThumb';
 
@@ -42,6 +43,7 @@ interface Props {
   onSelect: (id: string | null) => void;
   onScrub: (frame: number) => void;
   onScrubStart: () => void;
+  onScrubEnd: () => void;
   /** The settings being edited. Only their keyframes show on the selected clip; absent for all. */
   keyTargets?: Target[];
   /** A keyframe was held and dragged, from one source frame of the clip to another. */
@@ -152,7 +154,7 @@ function ClipBlock(props: BlockProps) {
 }
 
 /** The picture of a clip, repeated along it like a strip of film. */
-function Filmstrip({ asset, width, height }: { asset: Asset; width: number; height: number }) {
+const Filmstrip = React.memo(function Filmstrip({ asset, width, height }: { asset: Asset; width: number; height: number }) {
   const video = useVideoThumb(asset.kind === 'video' ? mediaUri(asset.file) : null);
   const uri = asset.kind === 'image' ? mediaUri(asset.file) : video?.uri;
   if (!uri) return null;
@@ -165,7 +167,7 @@ function Filmstrip({ asset, width, height }: { asset: Asset; width: number; heig
       ))}
     </View>
   );
-}
+});
 
 /** Android can ignore a scroll sent while content is still being laid out, so ask again. */
 function useRetry() {
@@ -179,88 +181,54 @@ function useRetry() {
 }
 
 /** The timeline's height while the tool box is showing under it. */
-export const TIMELINE_HEIGHT = RULER + 128 + 4;
+export const TIMELINE_HEIGHT = RULER + 104 + 4;
 /** Its height when only the selected layer shows. */
 export const compactHeight = (pxPerSecond: number) => RULER + rowHeight(pxPerSecond) + 4;
 
 export function Timeline(props: Props) {
-  const { project, frame, pxPerSecond, selectedId, checked, compact, skin, gap = ADD_GAP } = props;
+  const { project, frame, pxPerSecond, skin } = props;
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const layers = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const userScrolling = useRef(false);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
-  const [trim, setTrim] = useState<{ id: string; edge: Edge; delta: number } | null>(null);
-  const [move, setMove] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  const [trim, setTrim] = useState<Trim | null>(null);
+  const [move, setMove] = useState<Move | null>(null);
   const [held, setHeld] = useState<string | null>(null);
   // A keyframe being held, and how far it has been dragged.
-  const [key, setKey] = useState<{ from: number; dx: number } | null>(null);
+  const [key, setKey] = useState<KeyDrag | null>(null);
   const ppf = pxPerSecond / project.fps;
-  const row = rowHeight(pxPerSecond);
-
-  /** Where a clip would land if it were dropped after moving this far. */
-  const landing = (id: string, dx: number, dy: number) => {
-    const layer = project.clips.findIndex((c) => c.id === id);
-    const clip = project.clips[layer]!;
-    // A sideways drag should not jitter off a snap point, hence the whole-row rounding for height.
-    const start = snapStart(project, id, Math.max(0, clip.start + Math.round(dx / ppf)), Math.round(8 / ppf), frame);
-    return { start, layer: Math.max(0, Math.min(project.clips.length - 1, layer - Math.round(dy / row))) };
-  };
-
-  let shown = project;
-  if (trim) shown = (trim.edge === 'start' ? trimStart : trimEnd)(project, trim.id, trim.delta);
-  if (move) {
-    const to = landing(move.id, move.dx, move.dy);
-    shown = moveClip(setStart(project, move.id, to.start), move.id, to.layer);
-  }
   const busy = !!trim || !!move || !!held || !!key;
+
+  // The playhead moves every frame while playing. The rows only need to know it when a clip
+  // is dropped, so they read it from here and are not redrawn for it.
+  const playhead = useRef(frame);
+  playhead.current = frame;
+  // The same arrays for as long as they hold the same things, so that the rows stay as they are.
+  const checked = useMemo(() => props.checked, [props.checked.join()]);
+  const keyTargets = useMemo(() => props.keyTargets, [JSON.stringify(props.keyTargets)]);
 
   const retryAcross = useRetry();
   const target = useRef(0);
   target.current = frame * ppf;
-  const follow = () =>
-    retryAcross(() => {
-      if (!userScrolling.current) scroll.current?.scrollTo({ x: target.current, animated: false });
-    });
-  useEffect(follow, [frame, ppf, width]);
-
-  // The bottom layer starts in view; after that the rows follow what was selected or added.
-  const retryDown = useRetry();
-  const count = project.clips.length;
-  const selectedLayer = project.clips.findIndex((c) => c.id === selectedId);
-  // With nothing selected the tool box is gone, and the rows take all of the space it leaves.
-  const rowsHeight = compact ? row : Math.max(TIMELINE_HEIGHT - RULER - 4, height - RULER - 4 - (selectedLayer < 0 ? gap : 0));
-  // Layers stack up from the bottom of the space.
-  const stack = Math.max(count * row, rowsHeight);
-  const topOf = (layer: number) => stack - (layer + 1) * row;
-  const before = useRef(0);
-  useEffect(() => {
-    const opened = before.current === 0;
-    const added = count > before.current;
-    before.current = count;
-    if (!count) return;
-    if (selectedLayer >= 0) {
-      const y = Math.max(0, topOf(selectedLayer) - (compact ? 0 : row));
-      retryDown(() => layers.current?.scrollTo({ y, animated: false }));
-    } else if (opened) retryDown(() => layers.current?.scrollTo({ y: stack - rowsHeight, animated: false }));
-    else if (added) retryDown(() => layers.current?.scrollTo({ y: 0, animated: false }));
-  }, [count, selectedLayer, width, rowsHeight, row]);
+  const jump = () => {
+    if (!userScrolling.current) scroll.current?.scrollTo({ x: target.current, animated: false });
+  };
+  const follow = () => retryAcross(jump);
+  useEffect(follow, [ppf, width]);
+  useEffect(jump, [frame]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (userScrolling.current) props.onScrub(clampFrame(project, e.nativeEvent.contentOffset.x / ppf));
+    if (!userScrolling.current) return;
+    const at = clampFrame(project, e.nativeEvent.contentOffset.x / ppf);
+    if (at !== playhead.current) props.onScrub(at);
   };
   const cancelSettle = () => {
     if (settle.current) clearTimeout(settle.current);
   };
-
-  const seconds = Math.ceil(extentFrames(shown) / project.fps);
-  const step = [1, 2, 5, 10, 30, 60].find((n) => n * pxPerSecond >= 56) ?? 120;
-  const ticks = Array.from({ length: Math.floor(seconds / step) + 1 }, (_, i) => i * step);
-  const length = Math.max(extentFrames(shown) * ppf, 1);
-  // Drawn in a fixed order, so dragging one to another layer does not re-create its view mid-touch.
-  const blocks: (PlacedClip & { layer: number })[] = placedClips(shown)
-    .map((c, layer) => ({ ...c, layer }))
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const settled = () => {
+    userScrolling.current = false;
+    props.onScrubEnd();
+  };
 
   return (
     <View
@@ -284,151 +252,258 @@ export function Timeline(props: Props) {
         }}
         onScrollEndDrag={() => {
           // Wait to see whether a fling follows.
-          settle.current = setTimeout(() => (userScrolling.current = false), 120);
+          settle.current = setTimeout(settled, 120);
         }}
         onMomentumScrollBegin={cancelSettle}
-        onMomentumScrollEnd={() => (userScrolling.current = false)}
+        onMomentumScrollEnd={settled}
         contentContainerStyle={{ flexGrow: 1 }}>
-        {/* A tap on any empty part of the timeline, including either side of it, lets go of the clip. */}
-        <Pressable accessible={false} onPress={() => props.onSelect(null)} style={{ paddingHorizontal: Math.max(0, width / 2 - HANDLE) }}>
-          <View style={{ width: length + 2 * HANDLE }}>
-            <Pressable onPress={() => props.onSelect(null)} style={s.ruler}>
-              {ticks.map((t) => (
-                <Text key={t} style={[s.tick, { left: HANDLE + t * pxPerSecond, color: skin.tick }]}>
-                  {t}s
-                </Text>
-              ))}
-            </Pressable>
-            <ScrollView ref={layers} nestedScrollEnabled scrollEnabled={!busy} style={{ height: rowsHeight }}>
-              <Pressable onPress={() => props.onSelect(null)} style={{ height: stack }}>
-                {blocks.map((c) => {
-                  const asset = shown.assets[c.assetId];
-                  const selected = c.id === selectedId;
-                  const lifted = c.id === move?.id || c.id === held;
-                  const ticked = checked.includes(c.id);
-                  const title = c.name ?? asset?.name ?? '';
-                  // A layer used as a mask is marked, as it is not seen itself.
-                  const badge = c.mask === 'include' ? '◉ ' : c.mask === 'exclude' ? '◌ ' : '';
-                  const sound = c.kind === 'audio';
-                  const left = HANDLE + c.start * ppf;
-                  const top = topOf(c.layer) + 2;
-                  const wide = c.durationFrames * ppf;
-                  const inside = (f: number) => f >= c.inFrame && f <= c.inFrame + c.durationFrames;
-                  const follows = shown.clips.find((o) => o.id === c.parentId)?.name;
-                  const group = shown.clips.find((o) => o.id === c.groupId)?.name;
-                  return (
-                    <React.Fragment key={c.id}>
-                      <ClipBlock
-                        label={`Clip ${title}`}
-                        onTap={() => (checked.length ? props.onCheck(c.id) : props.onSelect(c.id))}
-                        onHold={(on) => setHeld(on ? c.id : null)}
-                        onCheck={() => props.onCheck(c.id)}
-                        onMove={(dx, dy) => setMove({ id: c.id, dx, dy })}
-                        onDrop={(to) => {
-                          setMove(null);
-                          if (!to) return;
-                          const next = landing(c.id, to.dx, to.dy);
-                          props.onArrange(c.id, next.start, next.layer);
-                        }}
-                        style={[
-                          s.clip,
-                          {
-                            left,
-                            top,
-                            width: wide,
-                            height: row - 4,
-                            justifyContent: row >= 44 ? 'flex-start' : 'center',
-                            backgroundColor: skin.clip[c.kind ?? (c.shape ? 'shape' : asset?.kind === 'video' ? 'video' : 'image')],
-                            borderColor: skin.line,
-                          },
-                          selected && [s.selected, { borderColor: skin.selected }],
-                          ticked && s.ticked,
-                          lifted && s.lifted,
-                        ]}>
-                        {asset && !c.kind && <Filmstrip asset={asset} width={wide} height={row - 4} />}
-                        {!!c.shape && row >= 44 && (
-                          <View pointerEvents="none" style={s.shapeMark}>
-                            <ShapeGlyph shape={c.shape} fill={c.fill} size={Math.min(row - 30, 34)} />
-                          </View>
-                        )}
-                        {!!c.groupId && <View pointerEvents="none" style={s.member} />}
-                        <Text numberOfLines={1} style={[s.clipName, { fontSize: row >= 52 ? 13 : 11 }, row >= 44 && { top: 4 }]}>
-                          {sound ? '♪ ' : ''}
-                          {badge}
-                          {title} <Text style={s.clipTime}>{isControl(c) ? '' : `${(c.durationFrames / project.fps).toFixed(2)}s`}</Text>
-                          {follows ? <Text style={s.follows}> ↳ {follows}</Text> : null}
-                          {group ? <Text style={s.inGroup}> · {group}</Text> : null}
-                        </Text>
-                        {(ticked || (c.id === held && !move)) && (
-                          <View pointerEvents="none" style={s.tickMark}>
-                            <Icon name="check" size={14} tint={color.text} />
-                          </View>
-                        )}
-                        {(!selected || !!move) &&
-                          keyframeFrames(c)
-                            .filter(inside)
-                            .map((f) => <View key={f} pointerEvents="none" style={[s.key, { left: (f - c.inFrame) * ppf - 4 }]} />)}
-                      </ClipBlock>
-                      {selected &&
-                        !move &&
-                        c.kind !== 'group' &&
-                        (['start', 'end'] as const).map((edge) => {
-                          // Dragging the start right removes frames; dragging the end right adds them.
-                          const toFrames = (dx: number) => Math.round(dx / ppf);
-                          return (
-                            <TrimHandle
-                              key={edge}
-                              edge={edge}
-                              left={edge === 'start' ? left - HANDLE : left + wide}
-                              top={top}
-                              height={row - 4}
-                              onDrag={(dx) => setTrim({ id: c.id, edge, delta: toFrames(dx) })}
-                              onRelease={(dx) => {
-                                setTrim(null);
-                                if (dx !== null) props.onTrim(c.id, edge, toFrames(dx));
-                              }}
-                            />
-                          );
-                        })}
-                      {selected &&
-                        !move &&
-                        keyframeFrames(c, props.keyTargets)
-                          .filter(inside)
-                          .map((f) => {
-                            const dragged = key && key.from === f ? key : null;
-                            const landsAt = (dx: number) =>
-                              Math.max(c.inFrame, Math.min(c.inFrame + c.durationFrames - 1, f + Math.round(dx / ppf)));
-                            const at = dragged && dragged.dx ? landsAt(dragged.dx) : f;
-                            const timeline = c.start + f - c.inFrame;
-                            return (
-                              <ClipBlock
-                                key={f}
-                                label={`Keyframe ${timeline}`}
-                                onTap={() => props.onScrub(timeline)}
-                                onHold={(on) => setKey(on ? { from: f, dx: 0 } : null)}
-                                onCheck={() => {}}
-                                onMove={(dx) => setKey({ from: f, dx })}
-                                onDrop={(to) => {
-                                  setKey(null);
-                                  if (to) props.onMoveKey(c.id, f, landsAt(to.dx));
-                                }}
-                                style={[s.keyTouch, { left: left + (at - c.inFrame) * ppf - 13, top: top + row - 4 - 24 }]}>
-                                <View pointerEvents="none" style={[s.keyBig, !!dragged && s.keyHeld]} />
-                              </ClipBlock>
-                            );
-                          })}
-                    </React.Fragment>
-                  );
-                })}
-              </Pressable>
-            </ScrollView>
-          </View>
-        </Pressable>
+        <Tracks
+          project={project}
+          pxPerSecond={pxPerSecond}
+          selectedId={props.selectedId}
+          checked={checked}
+          compact={props.compact}
+          skin={skin}
+          gap={props.gap ?? ADD_GAP}
+          width={width}
+          height={height}
+          keyTargets={keyTargets}
+          playhead={playhead}
+          trim={trim}
+          move={move}
+          held={held}
+          keyDrag={key}
+          setTrim={(to) => setTrim((was) => (was && to && was.id === to.id && was.edge === to.edge && was.delta === to.delta ? was : to))}
+          setMove={setMove}
+          setHeld={setHeld}
+          setKey={setKey}
+          onSelect={props.onSelect}
+          onCheck={props.onCheck}
+          onScrub={props.onScrub}
+          onTrim={props.onTrim}
+          onArrange={props.onArrange}
+          onMoveKey={props.onMoveKey}
+        />
       </ScrollView>
       <View pointerEvents="none" style={[s.playhead, { left: width / 2 - 1, backgroundColor: skin.playhead }]} />
     </View>
   );
 }
+
+type Trim = { id: string; edge: Edge; delta: number };
+type Move = { id: string; dx: number; dy: number };
+type KeyDrag = { from: number; dx: number };
+
+type TracksProps = Pick<Props, 'project' | 'pxPerSecond' | 'selectedId' | 'checked' | 'compact' | 'skin' | 'keyTargets' | 'onSelect' | 'onCheck' | 'onScrub' | 'onTrim' | 'onArrange' | 'onMoveKey'> & {
+  gap: number;
+  width: number;
+  height: number;
+  playhead: React.RefObject<number>;
+  trim: Trim | null;
+  move: Move | null;
+  held: string | null;
+  keyDrag: KeyDrag | null;
+  setTrim: (to: Trim | null) => void;
+  setMove: (to: Move | null) => void;
+  setHeld: (to: string | null) => void;
+  setKey: (to: KeyDrag | null) => void;
+};
+
+/** The ruler and the rows of clips. */
+const Tracks = steady(function Tracks(props: TracksProps) {
+  const { project, pxPerSecond, selectedId, checked, compact, skin, gap, width, height, trim, move, held, playhead } = props;
+  const { setTrim, setMove, setHeld, setKey } = props;
+  const key = props.keyDrag;
+  const layers = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const busy = !!trim || !!move || !!held || !!key;
+  const ppf = pxPerSecond / project.fps;
+  const row = rowHeight(pxPerSecond);
+
+  /** Where a clip would land if it were dropped after moving this far. */
+  const landing = (id: string, dx: number, dy: number) => {
+    const layer = project.clips.findIndex((c) => c.id === id);
+    const clip = project.clips[layer]!;
+    // A sideways drag should not jitter off a snap point, hence the whole-row rounding for height.
+    const start = snapStart(project, id, Math.max(0, clip.start + Math.round(dx / ppf)), Math.round(8 / ppf), playhead.current);
+    return { start, layer: Math.max(0, Math.min(project.clips.length - 1, layer - Math.round(dy / row))) };
+  };
+
+  let shown = project;
+  if (trim) shown = (trim.edge === 'start' ? trimStart : trimEnd)(project, trim.id, trim.delta);
+  if (move) {
+    const to = landing(move.id, move.dx, move.dy);
+    shown = moveClip(setStart(project, move.id, to.start), move.id, to.layer);
+  }
+
+  // The bottom layer starts in view; after that the rows follow what was selected or added.
+  const retryDown = useRetry();
+  const count = project.clips.length;
+  const selectedLayer = project.clips.findIndex((c) => c.id === selectedId);
+  // With nothing selected the tool box is gone, and the rows take all of the space it leaves.
+  const rowsHeight = compact ? row : Math.max(TIMELINE_HEIGHT - RULER - 4, height - RULER - 4 - (selectedLayer < 0 ? gap : 0));
+  // Layers stack up from the bottom of the space.
+  const stack = Math.max(count * row, rowsHeight);
+  const topOf = (layer: number) => stack - (layer + 1) * row;
+  const before = useRef(0);
+  useEffect(() => {
+    const opened = before.current === 0;
+    const added = count > before.current;
+    before.current = count;
+    if (!count) return;
+    if (selectedLayer >= 0) {
+      const y = Math.max(0, topOf(selectedLayer) - (compact ? 0 : row));
+      retryDown(() => layers.current?.scrollTo({ y, animated: false }));
+    } else if (opened) retryDown(() => layers.current?.scrollTo({ y: stack - rowsHeight, animated: false }));
+    else if (added) retryDown(() => layers.current?.scrollTo({ y: 0, animated: false }));
+  }, [count, selectedLayer, width, rowsHeight, row]);
+
+  const seconds = Math.ceil(extentFrames(shown) / project.fps);
+  const step = [1, 2, 5, 10, 30, 60].find((n) => n * pxPerSecond >= 56) ?? 120;
+  const ticks = Array.from({ length: Math.floor(seconds / step) + 1 }, (_, i) => i * step);
+  const length = Math.max(extentFrames(shown) * ppf, 1);
+  // Drawn in a fixed order, so dragging one to another layer does not re-create its view mid-touch.
+  const blocks: (PlacedClip & { layer: number })[] = placedClips(shown)
+    .map((c, layer) => ({ ...c, layer }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+
+  // A tap on any empty part of the timeline, including either side of it, lets go of the clip.
+  return (
+      <Pressable accessible={false} onPress={() => props.onSelect(null)} style={{ paddingHorizontal: Math.max(0, width / 2 - HANDLE) }}>
+        <View style={{ width: length + 2 * HANDLE }}>
+          <Pressable onPress={() => props.onSelect(null)} style={s.ruler}>
+            {ticks.map((t) => (
+              <Text key={t} style={[s.tick, { left: HANDLE + t * pxPerSecond, color: skin.tick }]}>
+                {t}s
+              </Text>
+            ))}
+          </Pressable>
+          <ScrollView ref={layers} nestedScrollEnabled scrollEnabled={!busy} style={{ height: rowsHeight }}>
+            <Pressable onPress={() => props.onSelect(null)} style={{ height: stack }}>
+              {blocks.map((c) => {
+                const asset = shown.assets[c.assetId];
+                const selected = c.id === selectedId;
+                const lifted = c.id === move?.id || c.id === held;
+                const ticked = checked.includes(c.id);
+                const title = c.name ?? asset?.name ?? '';
+                // A layer used as a mask is marked, as it is not seen itself.
+                const badge = c.mask === 'include' ? '◉ ' : c.mask === 'exclude' ? '◌ ' : '';
+                const sound = c.kind === 'audio';
+                const left = HANDLE + c.start * ppf;
+                const top = topOf(c.layer) + 2;
+                const wide = c.durationFrames * ppf;
+                const inside = (f: number) => f >= c.inFrame && f <= c.inFrame + c.durationFrames;
+                const follows = shown.clips.find((o) => o.id === c.parentId)?.name;
+                const group = shown.clips.find((o) => o.id === c.groupId)?.name;
+                return (
+                  <React.Fragment key={c.id}>
+                    <ClipBlock
+                      label={`Clip ${title}`}
+                      onTap={() => (checked.length ? props.onCheck(c.id) : props.onSelect(c.id))}
+                      onHold={(on) => setHeld(on ? c.id : null)}
+                      onCheck={() => props.onCheck(c.id)}
+                      onMove={(dx, dy) => setMove({ id: c.id, dx, dy })}
+                      onDrop={(to) => {
+                        setMove(null);
+                        if (!to) return;
+                        const next = landing(c.id, to.dx, to.dy);
+                        props.onArrange(c.id, next.start, next.layer);
+                      }}
+                      style={[
+                        s.clip,
+                        {
+                          left,
+                          top,
+                          width: wide,
+                          height: row - 4,
+                          justifyContent: row >= 44 ? 'flex-start' : 'center',
+                          backgroundColor: skin.clip[c.kind ?? (c.shape ? 'shape' : asset?.kind === 'video' ? 'video' : 'image')],
+                          borderColor: skin.line,
+                        },
+                        selected && [s.selected, { borderColor: skin.selected }],
+                        ticked && s.ticked,
+                        lifted && s.lifted,
+                      ]}>
+                      {asset && !c.kind && <Filmstrip asset={asset} width={wide} height={row - 4} />}
+                      {!!c.shape && row >= 44 && (
+                        <View pointerEvents="none" style={s.shapeMark}>
+                          <ShapeGlyph shape={c.shape} fill={c.fill} size={Math.min(row - 30, 34)} />
+                        </View>
+                      )}
+                      {!!c.groupId && <View pointerEvents="none" style={s.member} />}
+                      <Text numberOfLines={1} style={[s.clipName, { fontSize: row >= 52 ? 13 : 11 }, row >= 44 && { top: 4 }]}>
+                        {sound ? '♪ ' : ''}
+                        {badge}
+                        {title} <Text style={s.clipTime}>{isControl(c) ? '' : `${(c.durationFrames / project.fps).toFixed(2)}s`}</Text>
+                        {follows ? <Text style={s.follows}> ↳ {follows}</Text> : null}
+                        {group ? <Text style={s.inGroup}> · {group}</Text> : null}
+                      </Text>
+                      {(ticked || (c.id === held && !move)) && (
+                        <View pointerEvents="none" style={s.tickMark}>
+                          <Icon name="check" size={14} tint={color.text} />
+                        </View>
+                      )}
+                      {(!selected || !!move) &&
+                        keyframeFrames(c)
+                          .filter(inside)
+                          .map((f) => <View key={f} pointerEvents="none" style={[s.key, { left: (f - c.inFrame) * ppf - 4 }]} />)}
+                    </ClipBlock>
+                    {selected &&
+                      !move &&
+                      c.kind !== 'group' &&
+                      (['start', 'end'] as const).map((edge) => {
+                        // Dragging the start right removes frames; dragging the end right adds them.
+                        const toFrames = (dx: number) => Math.round(dx / ppf);
+                        return (
+                          <TrimHandle
+                            key={edge}
+                            edge={edge}
+                            left={edge === 'start' ? left - HANDLE : left + wide}
+                            top={top}
+                            height={row - 4}
+                            onDrag={(dx) => setTrim({ id: c.id, edge, delta: toFrames(dx) })}
+                            onRelease={(dx) => {
+                              setTrim(null);
+                              if (dx !== null) props.onTrim(c.id, edge, toFrames(dx));
+                            }}
+                          />
+                        );
+                      })}
+                    {selected &&
+                      !move &&
+                      keyframeFrames(c, props.keyTargets)
+                        .filter(inside)
+                        .map((f) => {
+                          const dragged = key && key.from === f ? key : null;
+                          const landsAt = (dx: number) =>
+                            Math.max(c.inFrame, Math.min(c.inFrame + c.durationFrames - 1, f + Math.round(dx / ppf)));
+                          const at = dragged && dragged.dx ? landsAt(dragged.dx) : f;
+                          const timeline = c.start + f - c.inFrame;
+                          return (
+                            <ClipBlock
+                              key={f}
+                              label={`Keyframe ${timeline}`}
+                              onTap={() => props.onScrub(timeline)}
+                              onHold={(on) => setKey(on ? { from: f, dx: 0 } : null)}
+                              onCheck={() => {}}
+                              onMove={(dx) => setKey({ from: f, dx })}
+                              onDrop={(to) => {
+                                setKey(null);
+                                if (to) props.onMoveKey(c.id, f, landsAt(to.dx));
+                              }}
+                              style={[s.keyTouch, { left: left + (at - c.inFrame) * ppf - 13, top: top + row - 4 - 24 }]}>
+                              <View pointerEvents="none" style={[s.keyBig, !!dragged && s.keyHeld]} />
+                            </ClipBlock>
+                          );
+                        })}
+                  </React.Fragment>
+                );
+              })}
+            </Pressable>
+          </ScrollView>
+        </View>
+      </Pressable>
+  );
+});
 
 const s = StyleSheet.create({
   shapeMark: { position: 'absolute', left: 8, bottom: 4 },

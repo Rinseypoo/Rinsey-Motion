@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { steady } from './steady';
 import { color, glass, glow, radius } from './theme';
 
 const ICONS = {
   play: 'M7 4.5v15l12-7.5z',
+  expand: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  shrink: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
   rotate: 'M19 12a7 7 0 11-2.5-5.4M17 2v5h-5',
   scale: 'M4 13h7v7H4zM12 12l8-8M13 4h7v7',
   stretch: 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4',
@@ -60,21 +63,23 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 22, tint = color.text }: { name: IconName; size?: number; tint?: string }) {
+export const Icon = React.memo(function Icon({ name, size = 22, tint = color.text }: { name: IconName; size?: number; tint?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d={ICONS[name]} stroke={tint} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </Svg>
   );
-}
+});
 
-export function IconButton(props: {
+export const IconButton = steady(function IconButton(props: {
   icon: IconName;
   label: string;
   onPress: () => void;
   disabled?: boolean;
   caption?: boolean;
   tint?: string;
+  /** For rows with many buttons, where the room is better given to the picture. */
+  small?: boolean;
 }) {
   return (
     <Pressable
@@ -82,12 +87,12 @@ export function IconButton(props: {
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={props.onPress}
-      style={({ pressed }) => [s.iconButton, pressed && s.pressed, props.disabled && s.disabled]}>
+      style={({ pressed }) => [s.iconButton, props.small && s.smallButton, pressed && s.pressed, props.disabled && s.disabled]}>
       <Icon name={props.icon} tint={props.tint} />
       {props.caption && <Text style={s.caption}>{props.label}</Text>}
     </Pressable>
   );
-}
+});
 
 export function Button(props: { title: string; onPress: () => void; primary?: boolean; danger?: boolean; disabled?: boolean }) {
   return (
@@ -101,9 +106,9 @@ export function Button(props: { title: string; onPress: () => void; primary?: bo
   );
 }
 
-export function Header({ title, onBack, right, tint }: { title: string; onBack: () => void; right?: React.ReactNode; tint?: string }) {
+export function Header({ title, onBack, right, tint, slim }: { title: string; onBack: () => void; right?: React.ReactNode; tint?: string; slim?: boolean }) {
   return (
-    <View style={s.header}>
+    <View style={[s.header, slim && s.slim]}>
       <View style={s.back}>
         <IconButton icon="back" label="Back" onPress={onBack} tint={tint} />
       </View>
@@ -167,6 +172,8 @@ export function RenameSheet(props: {
 
 export const s = StyleSheet.create({
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.pill },
+  smallButton: { minWidth: 36, minHeight: 40, paddingHorizontal: 4 },
+  slim: { paddingVertical: 1 },
   back: { ...glass, borderRadius: radius.pill },
   caption: { color: color.dim, fontSize: 11, marginTop: 3 },
   pressed: { backgroundColor: color.raised },

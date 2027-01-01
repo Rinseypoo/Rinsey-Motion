@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Project } from './src/core/model';
 import { EditorScreen } from './src/editor/EditorScreen';
+import { warmUpEffects } from './src/editor/Preview';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { AssetsScreen, SettingsScreen } from './src/screens/LibraryScreens';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -22,6 +23,8 @@ export default function App() {
     home();
     setSignedIn(false);
   };
+
+  useEffect(warmUpEffects, []);
 
   useEffect(() => {
     // The editor handles back itself so it can save first.

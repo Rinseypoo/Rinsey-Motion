@@ -3,6 +3,7 @@ import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { LAYOUTS, LayoutId } from '../core/layouts';
 import { Button, Icon, IconName, Sheet, s as kit } from '../ui/kit';
 import { color, glass, radius } from '../ui/theme';
+import { steady } from '../ui/steady';
 
 export interface StripItem {
   icon: IconName;
@@ -16,33 +17,41 @@ const SWATCHES = ['#4E4E58', '#1C2D63', '#85202F'];
 
 /** The bottom row of tools used by the Blurrr, CapCut and Node Video layouts. It scrolls sideways. */
 export function ToolStrip({ layout, items }: { layout: Exclude<LayoutId, 'rinse'>; items: StripItem[] }) {
+  // Redrawn only when a button looks different. A tap still does what the newest items say.
+  const looks = JSON.stringify(items.map((i) => [i.icon, i.label, !!i.disabled, !!i.danger]));
+  return <Strip layout={layout} looks={looks} press={(label) => items.find((i) => i.label === label)?.onPress()} />;
+}
+
+type Look = [IconName, string, boolean, boolean];
+
+const Strip = steady(function Strip({ layout, looks, press }: { layout: Exclude<LayoutId, 'rinse'>; looks: string; press: (label: string) => void }) {
   const tint = layout === 'blurrr' ? '#17161C' : '#FFFFFF';
   const size = { blurrr: s.square, capcut: s.plain, node: s.swatch }[layout];
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, height: STRIP_HEIGHT[layout] }} contentContainerStyle={s.strip}>
-      {items.map((item, i) => (
+      {(JSON.parse(looks) as Look[]).map(([icon, label, disabled, danger], i) => (
         <Pressable
-          key={item.label}
+          key={label}
           style={({ pressed }) => [
             s.item,
             size,
             layout === 'node' && { backgroundColor: SWATCHES[i % SWATCHES.length] },
             pressed && { opacity: 0.6 },
-            item.disabled && { opacity: 0.3 },
+            disabled && { opacity: 0.3 },
           ]}
-          disabled={item.disabled}
-          onPress={item.onPress}
+          disabled={disabled}
+          onPress={() => press(label)}
           accessibilityRole="button"
-          accessibilityLabel={item.label}>
-          <Icon name={item.icon} size={layout === 'node' ? 18 : 24} tint={item.danger && layout !== 'node' ? color.danger : tint} />
+          accessibilityLabel={label}>
+          <Icon name={icon} size={layout === 'node' ? 18 : 24} tint={danger && layout !== 'node' ? color.danger : tint} />
           <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: tint, fontSize: layout === 'node' ? 9 : 11 }}>
-            {item.label}
+            {label}
           </Text>
         </Pressable>
       ))}
     </ScrollView>
   );
-}
+});
 
 export const STRIP_HEIGHT = { blurrr: 84, capcut: 68, node: 58 };
 

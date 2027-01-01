@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { Fill, drawAsImage, useImage } from '@shopify/react-native-skia';
+import { Fill, drawAsImage } from '@shopify/react-native-skia';
+import type { SkImage } from '@shopify/react-native-skia';
 import { EffectDef } from '../core/effects';
 import { Clip, defaultTransform, still } from '../core/model';
 import { describeFrame } from '../core/render';
+import { keepPicture, keptPicture } from '../platform/pictures';
 import { radius } from '../ui/theme';
 import { Scene } from './Preview';
 
@@ -58,32 +60,55 @@ function sample(def: EffectDef): Clip {
   return { id: 'thumb', assetId: 'thumb', start: 0, inFrame: 0, durationFrames: 90, transform, effects: [{ id: 'thumb', type: def.type, enabled: true, params }] };
 }
 
+/** Change this when effects are drawn differently without their programs changing. */
+const DRAWING = 1;
+const keyOf = (def: EffectDef) => `effect ${DRAWING} ${def.type} ${def.sksl ?? ''} ${JSON.stringify([SHOW[def.type], def.params])}`;
+
+function made(def: EffectDef): string | undefined {
+  const found = cache.get(def.type) ?? keptPicture<string>(keyOf(def)) ?? undefined;
+  if (found) cache.set(def.type, found);
+  return found;
+}
+
+/**
+ * Drawn one after another with a pause between, so that the list can be scrolled and tapped
+ * while its pictures are still coming.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn(work: () => Promise<void> | void) {
+  queue = queue.then(() => new Promise((resolve) => setTimeout(resolve, 0))).then(work).catch((e) => console.log(`effect picture failed: ${String(e)}`));
+}
+
+async function draw(def: EffectDef, source: SkImage) {
+  const frame = describeFrame(sample(def), def.type === 'zoom' ? 1 : 11, 30);
+  const image = await drawAsImage(
+    <>
+      <Fill color="#12131C" />
+      <Scene image={source} raw={{ width: source.width(), height: source.height() }} turn={0} canvas={SIZE} frame={frame} />
+    </>,
+    SIZE,
+  );
+  if (!image) return;
+  const uri = `data:image/png;base64,${image.encodeToBase64()}`;
+  image.dispose();
+  cache.set(def.type, uri);
+  keepPicture(keyOf(def), uri);
+}
+
 /** A real rendering of the effect on the sample picture, made once and kept. */
-export function EffectThumbnail({ def, size }: { def: EffectDef; size: number }) {
-  const source = useImage(require('../../assets/sample.png'));
-  const [uri, setUri] = useState(cache.get(def.type));
+export const EffectThumbnail = React.memo(function EffectThumbnail({ def, size, source }: { def: EffectDef; size: number; source: SkImage | null }) {
+  const [uri, setUri] = useState(() => made(def));
 
   useEffect(() => {
-    const done = cache.get(def.type);
+    const done = made(def);
     if (done || !source) return setUri(done);
     let live = true;
-    const frame = describeFrame(sample(def), def.type === 'zoom' ? 1 : 11, 30);
-    drawAsImage(
-      <>
-        <Fill color="#12131C" />
-        <Scene image={source} raw={{ width: source.width(), height: source.height() }} turn={0} canvas={SIZE} frame={frame} />
-      </>,
-      SIZE,
-    )
-      .then((image) => {
-        if (!image) return;
-        const made = `data:image/png;base64,${image.encodeToBase64()}`;
-        image.dispose();
-        cache.set(def.type, made);
-        if (live) setUri(made);
-      })
-      // The name still shows, so a failed preview does not block choosing the effect.
-      .catch((e) => console.log(`thumbnail ${def.type} failed: ${String(e)}`));
+    inTurn(async () => {
+      if (!live) return;
+      if (!cache.has(def.type)) await draw(def, source);
+      // The name still shows, so a picture that could not be made does not block choosing.
+      if (live) setUri(cache.get(def.type));
+    });
     return () => {
       live = false;
     };
@@ -94,7 +119,7 @@ export function EffectThumbnail({ def, size }: { def: EffectDef; size: number })
       {!!uri && <Image source={{ uri }} style={{ width: size, height: size }} fadeDuration={0} />}
     </View>
   );
-}
+});
 
 const s = StyleSheet.create({
   box: { borderRadius: radius.s, overflow: 'hidden', backgroundColor: '#12131C' },

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, PixelRatio, StyleSheet, Text, View } from 'react-native';
 import { Blur, Canvas, Group, ImageShader, Paint, Rect, Shader, Skia, useImage, useVideo } from '@shopify/react-native-skia';
 import type { Matrix4, SkImage } from '@shopify/react-native-skia';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
@@ -16,11 +16,37 @@ import { mediaUri } from '../platform/services';
 import { color } from '../ui/theme';
 import { SHAPE_PIXELS, shapeImage } from './shapeImage';
 
-/** Compiled once; an effect that fails to compile is reported instead of silently ignored. */
-const programs = new Map(EFFECTS.filter((e) => e.sksl).map((e) => [e.type, Skia.RuntimeEffect.Make(shaderSource(e))]));
-// The device test reads this, so an effect one phone cannot compile is found without using it.
-const failed = [...programs].filter(([, program]) => !program).map(([type]) => type);
-console.log(failed.length ? `Effects that did not compile: ${failed.join(', ')}` : `All ${programs.size} effect programs compiled`);
+const programs = new Map<string, ReturnType<typeof Skia.RuntimeEffect.Make>>();
+
+/** An effect's program, compiled the first time it is wanted. Null if this phone cannot. */
+function programFor(type: string) {
+  let made = programs.get(type);
+  if (made === undefined) {
+    const def = effectDef(type);
+    made = def?.sksl ? Skia.RuntimeEffect.Make(shaderSource(def)) : null;
+    programs.set(type, made);
+  }
+  return made;
+}
+
+/** Compiles the rest a few at a time once the app is on screen, so that opening it is not held up. */
+export function warmUpEffects() {
+  const left = EFFECTS.filter((e) => e.sksl);
+  const total = left.length;
+  let timer: ReturnType<typeof setTimeout>;
+  const next = (): void => {
+    for (const e of left.splice(0, 6)) programFor(e.type);
+    if (left.length) return void (timer = setTimeout(next, 40));
+    // The device test reads this, so an effect one phone cannot compile is found without using it.
+    const failed = [...programs].filter(([type, program]) => !program && effectDef(type)?.sksl).map(([type]) => type);
+    console.log(failed.length ? `Effects that did not compile: ${failed.join(', ')}` : `All ${total} effect programs compiled`);
+  };
+  timer = setTimeout(next, 800);
+  return () => clearTimeout(timer);
+}
+
+/** The most pixels per point the preview draws effects at. Phones often have more than they need. */
+const SHARPEST = 2;
 
 interface Size {
   width: number;
@@ -58,7 +84,7 @@ function perspective(scale: number, canvas: Size): Step[] {
 }
 
 /** Draws the source with its transform, then each effect over the result of the one before. */
-export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
+function SceneView({ image, raw, turn, canvas, frame }: SceneProps) {
   if (!image || !raw.width || !raw.height) return null;
   const t = frame.transform;
   const sideways = turn === 90 || turn === 270;
@@ -68,7 +94,7 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
 
   // Tiles repeats the picture itself, and wipes cut across it, so these work in the picture's
   // own box and the clip's position, scale and rotation move the result. The rest work on the canvas.
-  const local = frame.passes.filter((pass) => effectDef(pass.type)?.onLayer && programs.get(pass.type));
+  const local = frame.passes.filter((pass) => effectDef(pass.type)?.onLayer && programFor(pass.type));
   const tiled = local.some((pass) => pass.type === 'tiles');
   const boxWidth = (sideways ? raw.height : raw.width) * fit;
   const boxHeight = (sideways ? raw.width : raw.height) * fit;
@@ -119,10 +145,10 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
       transform={[...(local.length ? [{ translateX: boxWidth / 2 }, { translateY: boxHeight / 2 }] : place), ...source]}
     />
   );
-  const boxed = passes.filter((pass) => effectDef(pass.type)?.onLayer && programs.get(pass.type));
+  const boxed = passes.filter((pass) => effectDef(pass.type)?.onLayer && programFor(pass.type));
   const rest = passes.filter((pass) => !boxed.includes(pass));
   [...boxed, ...rest].forEach((pass, i) => {
-    const program = programs.get(pass.type);
+    const program = programFor(pass.type);
     if (!program) return;
     const box = i < boxed.length ? [boxWidth, boxHeight] : [canvas.width, canvas.height];
     node = (
@@ -151,6 +177,22 @@ export function Scene({ image, raw, turn, canvas, frame }: SceneProps) {
   );
 }
 
+// Time only shows through the effects that are drawn with it.
+const look = (frame: FrameDescription) => JSON.stringify(frame.passes.length ? frame : { ...frame, time: 0 });
+
+/** A layer that would come out the same is left as it is, not drawn up again. */
+export const Scene = React.memo(
+  SceneView,
+  (a, b) =>
+    a.image === b.image &&
+    a.turn === b.turn &&
+    a.raw.width === b.raw.width &&
+    a.raw.height === b.raw.height &&
+    a.canvas.width === b.canvas.width &&
+    a.canvas.height === b.canvas.height &&
+    look(a.frame) === look(b.frame),
+);
+
 export interface Layer {
   clip: Clip;
   frame: FrameDescription;
@@ -177,7 +219,7 @@ interface Source {
   raw: Size;
   turn: number;
   /** Position of a playing video, in milliseconds. */
-  time?: { value: number };
+  time?: { ms: number };
   duration?: number;
 }
 
@@ -220,6 +262,16 @@ function VideoSource({ id, uri, clip, frame, fps, playing, report }: VideoProps)
     volume.value = clip.muted ? 0 : 1;
   }, [clip.muted, clip.id]);
   const ready = video.duration > 0;
+  // Where the video has got to. Reading it straight from the drawing thread would make this
+  // one wait for it, so it is sent over whenever it changes.
+  const [position] = useState(() => ({ ms: 0 }));
+  const [note] = useState(() => (ms: number) => {
+    position.ms = ms;
+  });
+  useAnimatedReaction(
+    () => video.currentTime.value,
+    (ms) => scheduleOnRN(note, ms),
+  );
   const [hasFrame, setHasFrame] = useState(false);
   useAnimatedReaction(
     () => video.currentFrame.value !== null,
@@ -230,7 +282,7 @@ function VideoSource({ id, uri, clip, frame, fps, playing, report }: VideoProps)
   useEffect(() => {
     report(
       id,
-      hasFrame ? { image: video.currentFrame, raw: video.size, turn: video.rotation, time: video.currentTime, duration: video.duration } : null,
+      hasFrame ? { image: video.currentFrame, raw: video.size, turn: video.rotation, time: position, duration: video.duration } : null,
     );
   }, [hasFrame, video.duration, video.size.width, video.size.height, video.rotation]);
   useEffect(() => () => report(id, null), []);
@@ -239,10 +291,23 @@ function VideoSource({ id, uri, clip, frame, fps, playing, report }: VideoProps)
   const at = offsetIn(clip, frame);
   const sourceMs = ((clip.inFrame + at) / fps) * 1000;
 
+  // Scrubbing asks for a new picture many times a second, and each is decoded on the thread
+  // that also moves the screen. Going back starts again from a key frame, so that is asked
+  // for less often. The last one asked for is always shown.
+  const asked = useRef({ when: 0, ms: 0 });
   useEffect(() => {
     if (running || !ready) return;
     paused.value = true;
-    seek.value = sourceMs;
+    const last = asked.current;
+    const onward = sourceMs >= last.ms && sourceMs - last.ms < 1000;
+    const go = () => {
+      asked.current = { when: Date.now(), ms: sourceMs };
+      seek.value = sourceMs;
+    };
+    const wait = last.when + (onward ? 50 : 180) - Date.now();
+    if (wait <= 0) return go();
+    const later = setTimeout(go, wait);
+    return () => clearTimeout(later);
   }, [running, ready, at, clip.id, clip.inFrame]);
 
   useEffect(() => {
@@ -300,6 +365,10 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
     return { width: Math.floor(project.width * scale), height: Math.floor(project.height * scale) };
   }, [box, project.width, project.height]);
 
+  const shaded = project.clips.some((c) => c.effects.some((e) => e.enabled && effectDef(e.type)?.sksl));
+  const shrink = shaded ? Math.min(1, SHARPEST / PixelRatio.get()) : 1;
+  const draw = useMemo(() => ({ width: Math.round(size.width * shrink), height: Math.round(size.height * shrink) }), [size, shrink]);
+
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     setBox({ width, height });
@@ -348,6 +417,10 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
     let lastMs = -1;
     let movedAt = previous;
     let handle = 0;
+    let reported = live.current.frame;
+    let reportedAt = 0;
+    let pictures = 0;
+    const began = previous;
     const tick = () => {
       const { project: p, total: end, sources: all, keyOf: key } = live.current;
       const now = Date.now();
@@ -360,7 +433,7 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
         lastMs = -1;
       }
       const source = clip ? all[key(clip)!] : undefined;
-      const ms = source?.time?.value ?? 0;
+      const ms = source?.time?.ms ?? 0;
       if (ms !== lastMs) {
         lastMs = ms;
         movedAt = now;
@@ -376,11 +449,21 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
         live.current.onFrame(end);
         return live.current.onEnd();
       }
-      live.current.onFrame(Math.floor(position + 0.001));
+      // No oftener than thirty times a second, which is as much as the eye gets from a preview.
+      const next = Math.floor(position + 0.001);
+      if (next !== reported && now - reportedAt >= 30) {
+        reported = next;
+        reportedAt = now;
+        pictures++;
+        live.current.onFrame(next);
+      }
       handle = requestAnimationFrame(tick);
     };
     handle = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(handle);
+    return () => {
+      cancelAnimationFrame(handle);
+      console.log(`Played ${pictures} pictures in ${Date.now() - began} ms`);
+    };
   }, [playing]);
 
   const layers: Layer[] = active.flatMap((c) => {
@@ -391,11 +474,11 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
       {
         clip: c,
         frame: described,
-        scene: <Scene key={c.id} image={source.image} raw={source.raw} turn={source.turn} canvas={size} frame={described} />,
+        scene: <Scene key={c.id} image={source.image} raw={source.raw} turn={source.turn} canvas={draw} frame={described} />,
       },
     ];
   });
-  const broken = active.flatMap((c) => c.effects.filter((e) => programs.has(e.type) && !programs.get(e.type)));
+  const broken = active.flatMap((c) => c.effects.filter((e) => effectDef(e.type)?.sksl && !programFor(e.type)));
   const hidden = active.filter((c) => kind(c) === 'video').length - MAX_DECODERS;
 
   const chosen = placedClips(project).find((c) => c.id === selectedId);
@@ -406,18 +489,18 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
   const flat = placing && !isTurned(placing);
   const marker = placing && flat
     ? [
-        ...perspective(depthScale(placing.reduce((z, t) => z + t.z, 0)) || 1, size),
-        ...placing.flatMap((t) => carry(t, size)),
-        { translateX: size.width / 2 },
-        { translateY: size.height / 2 },
+        ...perspective(depthScale(placing.reduce((z, t) => z + t.z, 0)) || 1, draw),
+        ...placing.flatMap((t) => carry(t, draw)),
+        { translateX: draw.width / 2 },
+        { translateY: draw.height / 2 },
       ]
     : null;
   let tilted: Step[] | null = marker;
   if (placing && !flat) {
-    const matrix = flatten(pose(placing[placing.length - 1]!, carrying, size), size, 56, 56);
+    const matrix = flatten(pose(placing[placing.length - 1]!, carrying, draw), draw, 56, 56);
     tilted = matrix ? [{ matrix: matrix as unknown as Matrix4 }] : null;
   }
-  const spot = moving && chosen ? onScreen(pose(posed(chosen), carrying, size), size) : null;
+  const spot = moving && chosen ? onScreen(pose(posed(chosen), carrying, draw), draw) : null;
   // A line turns purple once the layer is exactly on the middle or an edge of the screen.
   const lined = (at: number, length: number) => [0, length / 2, length].some((mark) => Math.abs(at - mark) < 0.6);
 
@@ -444,30 +527,32 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
       ))}
       <View style={[s.canvas, size]}>
         <Guard resetKey={active.map((c) => `${c.id}${c.effects.map((e) => `${e.id}${e.enabled}`).join()}`).join(' ')}>
-          <Canvas style={size}>
-            {stack(layers, project.clips, size)}
-            {/* The mask being worked on is shown faintly, so that it can be placed. */}
-            {layers.filter((l) => l.clip.mask && l.clip.id === selectedId).map((l) => (
-              <Group key={`ghost-${l.clip.id}`} opacity={0.35}>
-                {l.scene}
-              </Group>
-            ))}
-            {spot && (
-              <>
-                <Rect x={size.width / 2 - 0.5} y={0} width={1} height={size.height} color="rgba(255,255,255,0.35)" />
-                <Rect x={0} y={size.height / 2 - 0.5} width={size.width} height={1} color="rgba(255,255,255,0.35)" />
-                <Rect x={spot.x - 1} y={0} width={2} height={size.height} color={lined(spot.x, size.width) ? color.accentSoft : color.cyan} />
-                <Rect x={0} y={spot.y - 1} width={size.width} height={2} color={lined(spot.y, size.height) ? color.accentSoft : color.cyan} />
-              </>
-            )}
-            {tilted && (
-              <Group transform={tilted}>
-                <Rect x={-28} y={-28} width={56} height={56} color={color.cyan} style="stroke" strokeWidth={2} />
-                <Rect x={-12} y={-1} width={24} height={2} color={color.cyan} />
-                <Rect x={-1} y={-12} width={2} height={24} color={color.cyan} />
-              </Group>
-            )}
-          </Canvas>
+          <View collapsable={false} style={[draw, shrink < 1 && draw.width > 0 && { transform: [{ scaleX: size.width / draw.width }, { scaleY: size.height / draw.height }] }]}>
+            <Canvas style={draw}>
+              {stack(layers, project.clips, draw)}
+              {/* The mask being worked on is shown faintly, so that it can be placed. */}
+              {layers.filter((l) => l.clip.mask && l.clip.id === selectedId).map((l) => (
+                <Group key={`ghost-${l.clip.id}`} opacity={0.35}>
+                  {l.scene}
+                </Group>
+              ))}
+              {spot && (
+                <>
+                  <Rect x={draw.width / 2 - 0.5} y={0} width={1} height={draw.height} color="rgba(255,255,255,0.35)" />
+                  <Rect x={0} y={draw.height / 2 - 0.5} width={draw.width} height={1} color="rgba(255,255,255,0.35)" />
+                  <Rect x={spot.x - 1} y={0} width={2} height={draw.height} color={lined(spot.x, draw.width) ? color.accentSoft : color.cyan} />
+                  <Rect x={0} y={spot.y - 1} width={draw.width} height={2} color={lined(spot.y, draw.height) ? color.accentSoft : color.cyan} />
+                </>
+              )}
+              {tilted && (
+                <Group transform={tilted}>
+                  <Rect x={-28} y={-28} width={56} height={56} color={color.cyan} style="stroke" strokeWidth={2} />
+                  <Rect x={-12} y={-1} width={24} height={2} color={color.cyan} />
+                  <Rect x={-1} y={-12} width={2} height={24} color={color.cyan} />
+                </Group>
+              )}
+            </Canvas>
+          </View>
         </Guard>
         {!project.clips.some((c) => !isControl(c)) && <Text style={s.hint}>Add a video, image or shape to begin</Text>}
         {hidden > 0 && <Text style={s.hint}>The preview shows {MAX_DECODERS} videos at once. Export tries to include them all.</Text>}

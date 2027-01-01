@@ -46,6 +46,9 @@ The test build is signed with the template's debug key. It is not for the Play S
 - 67 built-in shapes on their own layers, in any color, with the same moves, keyframes, effects and masks as pictures
 - Effect browser with previews, search and recent effects; saved presets
 - Export to MP4 (720p to 4K, 24/30/60 fps) with the clips' sound, saved to the gallery
+- A full screen button on the preview, with its own scrub bar and play controls
+- Kept light while working: timeline and effect pictures are made once and saved, and with effects
+  on, the preview is drawn at up to two dots per point and scaled up (exports are full quality)
 
 Not built yet: text, audio editing beyond mute, blend modes, speed ramps, drawn masks, or a 3D scene with a movable camera and lights.
 
