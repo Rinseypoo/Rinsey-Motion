@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 /**
  * The component, drawn again only when something it shows changes. Its functions are handed
@@ -34,3 +34,33 @@ export const Held = React.memo(
   },
   (_, next) => next.held,
 );
+
+/**
+ * Runs the function at most once for each redraw of the screen, with the newest value. A finger
+ * reports faster than that, and the values in between would only be drawn over.
+ */
+export function usePerFrame<T>(run: (value: T) => void) {
+  const latest = useRef(run);
+  latest.current = run;
+  const [made] = useState(() => {
+    let handle = 0;
+    let newest: T;
+    return {
+      put(value: T) {
+        newest = value;
+        if (handle) return;
+        handle = requestAnimationFrame(() => {
+          handle = 0;
+          latest.current(newest);
+        });
+      },
+      /** Forgets a value still waiting, for when the drag it came from is over. */
+      drop() {
+        cancelAnimationFrame(handle);
+        handle = 0;
+      },
+    };
+  });
+  useEffect(() => () => made.drop(), []);
+  return made;
+}

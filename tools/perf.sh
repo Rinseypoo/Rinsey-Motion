@@ -85,5 +85,27 @@ fi
 tap 'Close clip tools'
 measure scrub scrub ${clip#* }
 shot "perf-$BUILD-scrubbed"
+
+# The same swipes over a video as large as a phone records, paused and then while it plays.
+home
+if open 'Smoke heavy' && clip=$(find_at 'Clip heavy.mp4') && at=$(find_at 'Play'); then
+  sleep 15
+  measure heavy scrub ${clip#* }
+  shot "perf-$BUILD-heavy"
+  # Caught with a finger still on it, to see that the picture keeps up.
+  adb shell input swipe 900 ${clip#* } 300 ${clip#* } 5000 &
+  sleep 2.5
+  shot "perf-$BUILD-heavy-midswipe"
+  wait
+  sleep 3
+  shot "perf-$BUILD-heavy-after"
+  adb shell input tap $at
+  sleep 1
+  measure playing scrub ${clip#* }
+  shot "perf-$BUILD-heavy-playing"
+else
+  shot "perf-$BUILD-heavy-failed"
+  failed=1
+fi
 adb logcat -d | grep -q 'FATAL EXCEPTION' && { echo "$BUILD crashed"; failed=1; }
 exit $failed

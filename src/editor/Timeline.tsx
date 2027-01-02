@@ -8,7 +8,7 @@ import { Asset, Project } from '../core/model';
 import { PlacedClip, clampFrame, extentFrames, moveClip, placedClips, setStart, snapStart, trimEnd, trimStart } from '../core/timeline';
 import { mediaUri } from '../platform/services';
 import { Icon } from '../ui/kit';
-import { steady } from '../ui/steady';
+import { steady, usePerFrame } from '../ui/steady';
 import { color, radius } from '../ui/theme';
 import { useVideoThumb } from './videoThumb';
 
@@ -189,6 +189,8 @@ export function Timeline(props: Props) {
   const { project, frame, pxPerSecond, skin } = props;
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const userScrolling = useRef(false);
+  // A finger is down, and may be about to swipe.
+  const touching = useRef(false);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [trim, setTrim] = useState<Trim | null>(null);
@@ -210,17 +212,24 @@ export function Timeline(props: Props) {
   const retryAcross = useRetry();
   const target = useRef(0);
   target.current = frame * ppf;
+  // While playing, following the playhead must not pull the timeline out from under a finger.
   const jump = () => {
-    if (!userScrolling.current) scroll.current?.scrollTo({ x: target.current, animated: false });
+    if (!userScrolling.current && !touching.current) scroll.current?.scrollTo({ x: target.current, animated: false });
   };
   const follow = () => retryAcross(jump);
   useEffect(follow, [ppf, width]);
   useEffect(jump, [frame]);
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!userScrolling.current) return;
-    const at = clampFrame(project, e.nativeEvent.contentOffset.x / ppf);
+  const scrubbed = usePerFrame((at: number) => {
     if (at !== playhead.current) props.onScrub(at);
+  });
+  const trimming = usePerFrame((to: Trim) =>
+    setTrim((was) => (was && was.id === to.id && was.edge === to.edge && was.delta === to.delta ? was : to)),
+  );
+  const moving = usePerFrame((to: Move) => setMove(to));
+  const keying = usePerFrame((to: KeyDrag) => setKey(to));
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (userScrolling.current) scrubbed.put(clampFrame(project, e.nativeEvent.contentOffset.x / ppf));
   };
   const cancelSettle = () => {
     if (settle.current) clearTimeout(settle.current);
@@ -236,7 +245,10 @@ export function Timeline(props: Props) {
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         setSize({ width, height });
-      }}>
+      }}
+      onTouchStart={() => (touching.current = true)}
+      onTouchEnd={() => (touching.current = false)}
+      onTouchCancel={() => (touching.current = false)}>
       <ScrollView
         ref={scroll}
         horizontal
@@ -273,10 +285,10 @@ export function Timeline(props: Props) {
           move={move}
           held={held}
           keyDrag={key}
-          setTrim={(to) => setTrim((was) => (was && to && was.id === to.id && was.edge === to.edge && was.delta === to.delta ? was : to))}
-          setMove={setMove}
+          setTrim={(to) => (to ? trimming.put(to) : (trimming.drop(), setTrim(null)))}
+          setMove={(to) => (to ? moving.put(to) : (moving.drop(), setMove(null)))}
           setHeld={setHeld}
-          setKey={setKey}
+          setKey={(to) => (to ? keying.put(to) : (keying.drop(), setKey(null)))}
           onSelect={props.onSelect}
           onCheck={props.onCheck}
           onScrub={props.onScrub}

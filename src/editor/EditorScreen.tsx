@@ -97,9 +97,10 @@ export function EditorScreen({ initial, onClose }: { initial: Project; onClose: 
     const o = opened.current;
     if (!dirty.current && o.project === project && o.frame === frame && o.zoom === zoom) return;
     dirty.current = true;
-    // Nor while a finger is still moving something: it is saved when the finger lifts.
-    if (!playing && !draft) saver.schedule(latest.current);
-  }, [project, frame, zoom, playing, !!draft]);
+    // Nor while a finger is still moving something, the timeline included: it is saved when the
+    // finger lifts.
+    if (!playing && !draft && !scrubbing) saver.schedule(latest.current);
+  }, [project, frame, zoom, playing, !!draft, scrubbing]);
 
   const close = () => {
     setPlaying(false);

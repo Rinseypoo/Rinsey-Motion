@@ -50,6 +50,8 @@ The test build is signed with the template's debug key. It is not for the Play S
 - Kept light while working: a video is only redrawn when its picture changes, timeline and effect
   pictures are made once and saved, and with effects on, the preview is drawn at up to two dots per
   point and scaled up (exports are full quality)
+- Swiping the timeline stays responsive on large videos: they are looked up on a thread of their
+  own, and places you have already swiped past are skipped
 
 Not built yet: text, audio editing beyond mute, blend modes, speed ramps, drawn masks, or a 3D scene with a movable camera and lights.
 

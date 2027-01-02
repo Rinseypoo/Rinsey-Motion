@@ -250,10 +250,12 @@ interface VideoProps {
   fps: number;
   playing: boolean;
   report: Report;
+  /** Only heard, never seen, so it has nothing to show while paused. */
+  heard?: boolean;
 }
 
 /** One decoder. It plays while its clip is on screen, and otherwise waits on the right frame. */
-function VideoSource({ id, uri, clip, frame, fps, playing, report }: VideoProps) {
+function VideoSource({ id, uri, clip, frame, fps, playing, report, heard }: VideoProps) {
   const paused = useSharedValue(true);
   const seek = useSharedValue<number | null>(null);
   const volume = useSharedValue(clip.muted ? 0 : 1);
@@ -291,20 +293,17 @@ function VideoSource({ id, uri, clip, frame, fps, playing, report }: VideoProps)
   const at = offsetIn(clip, frame);
   const sourceMs = ((clip.inFrame + at) / fps) * 1000;
 
-  // Scrubbing asks for a new picture many times a second, and each is decoded on the thread
-  // that also moves the screen. Going back starts again from a key frame, so that is asked
-  // for less often. The last one asked for is always shown.
-  const asked = useRef({ when: 0, ms: 0 });
+  // Scrubbing moves faster than pictures are worth drawing, so one is asked for at most twenty
+  // times a second. The last one asked for is always shown.
+  const asked = useRef(0);
   useEffect(() => {
-    if (running || !ready) return;
+    if (running || !ready || heard) return;
     paused.value = true;
-    const last = asked.current;
-    const onward = sourceMs >= last.ms && sourceMs - last.ms < 1000;
     const go = () => {
-      asked.current = { when: Date.now(), ms: sourceMs };
+      asked.current = Date.now();
       seek.value = sourceMs;
     };
-    const wait = last.when + (onward ? 50 : 180) - Date.now();
+    const wait = asked.current + 50 - Date.now();
     if (wait <= 0) return go();
     const later = setTimeout(go, wait);
     return () => clearTimeout(later);
@@ -519,6 +518,7 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
       ))}
       {sounds.map((c) => (
         <VideoSource
+          heard
           key={`sound:${c.id}`}
           id={`sound:${c.id}`}
           uri={mediaUri(project.assets[c.assetId]!.file)}

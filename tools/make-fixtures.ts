@@ -206,3 +206,13 @@ write(4, 'Smoke effects', asset('a2', 'media/clip.mp4', 'video', 360, 640), 60, 
   fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
   fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
 }
+
+// A video the size a phone records, with a key frame only every two seconds, which is what makes
+// looking up a moment in it slow. Used to time swiping the timeline.
+{
+  const video = { ...asset('h1', 'media/heavy.mp4', 'video', 1080, 1920), durationSec: 8 };
+  let p = addAssets(createProject('Smoke heavy', { width: 1080, height: 1920, fps: 30 }, 1000), [video]);
+  p = { ...p, id: 'smoke13', updatedAt: 2, revision: 1, view: { playheadFrame: 0, pxPerSecond: 60 } };
+  fs.mkdirSync(path.join(root, 'projects', p.id), { recursive: true });
+  fs.writeFileSync(path.join(root, 'projects', p.id, 'project.json'), JSON.stringify(p));
+}
