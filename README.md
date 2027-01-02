@@ -51,7 +51,8 @@ The test build is signed with the template's debug key. It is not for the Play S
   pictures are made once and saved, and with effects on, the preview is drawn at up to two dots per
   point and scaled up (exports are full quality)
 - Swiping the timeline stays responsive on large videos: they are looked up on a thread of their
-  own, and places you have already swiped past are skipped
+  own, places you have already swiped past are skipped, and videos larger than the preview needs
+  are shrunk before they are drawn
 
 Not built yet: text, audio editing beyond mute, blend modes, speed ramps, drawn masks, or a 3D scene with a movable camera and lights.
 

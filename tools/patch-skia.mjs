@@ -9,6 +9,9 @@
  *   froze for as long as a picture took to decode. That thread now only asks: a second thread
  *   decodes, and carries out just the newest of the seeks it was asked for meanwhile. Export
  *   calls from another thread and still gets its picture before `seek` returns.
+ * - The preview copied every picture to the screen at the size of the video, which for a phone
+ *   recording is far more than the preview has room for. Large ones are now shrunk first, on the
+ *   graphics chip. Export reads videos another way and keeps their full size.
  * Fails loudly if the library source has changed.
  */
 import * as fs from 'node:fs';
@@ -17,6 +20,8 @@ const LIBRARY = 'node_modules/@shopify/react-native-skia/android';
 const file = process.argv[2] ?? `${LIBRARY}/src/main/java/com/reactnative/skia/RNSkVideo.java`;
 // The part in C++, which logs a line whenever there is no new picture.
 const native = process.argv[3] ?? `${LIBRARY}/cpp/rnskia-android/RNSkAndroidVideo.cpp`;
+// The part in TypeScript that takes each picture to the preview.
+const hook = process.argv[4] ?? `${LIBRARY}/../src/external/reanimated/useVideo.ts`;
 const MARK = '// rinse: decoding off the screen thread';
 
 if (!fs.existsSync(file)) {
@@ -29,6 +34,60 @@ const QUIET = '// rinse: nothing new to show';
 const cpp = fs.readFileSync(native, 'utf8');
 if (cpp.includes(LOG)) fs.writeFileSync(native, cpp.replace(LOG, QUIET));
 else if (!cpp.includes(QUIET)) throw new Error(`patch-skia: ${native} has changed; could not find:\n${LOG}`);
+
+const SMALL = '// rinse: preview-sized pictures';
+const IMPORT = 'import { Platform } from "../../Platform";';
+const COPY = 'const copy = tex.makeNonTextureImage();';
+let script = fs.readFileSync(hook, 'utf8');
+if (!script.includes(SMALL)) {
+  for (const find of [IMPORT, COPY, 'const copyFrameOnAndroid = ']) {
+    if (!script.includes(find)) throw new Error(`patch-skia: ${hook} has changed; could not find:\n${find}`);
+  }
+  script = script
+    .replace(IMPORT, () => `${IMPORT}\nimport { Skia } from "../../skia";`)
+    .replace(COPY, () => 'const copy = smallCopy(tex) ?? tex.makeNonTextureImage();')
+    .replace(
+      'const copyFrameOnAndroid = ',
+      () => `${SMALL}
+// The longest side of a picture in the preview. A phone recording is well over this.
+const LONGEST = 1280;
+
+/** The picture shrunk to preview size, or null to copy it as it is. */
+const smallCopy = (tex: SkImage) => {
+  "worklet";
+  const width = tex.width();
+  const height = tex.height();
+  const scale = LONGEST / Math.max(width, height);
+  if (scale >= 1) {
+    return null;
+  }
+  try {
+    const w = Math.round(width * scale);
+    const h = Math.round(height * scale);
+    const surface = Skia.Surface.MakeOffscreen(w, h);
+    if (!surface) {
+      return null;
+    }
+    // Smoothed (1), with no mipmaps (0).
+    surface
+      .getCanvas()
+      .drawImageRectOptions(tex, { x: 0, y: 0, width, height }, { x: 0, y: 0, width: w, height: h }, 1, 0);
+    surface.flush();
+    const drawn = surface.makeImageSnapshot();
+    const copy = drawn.makeNonTextureImage();
+    drawn.dispose();
+    surface.dispose();
+    return copy;
+  } catch (e) {
+    console.log("Could not shrink a video picture: " + String(e));
+    return null;
+  }
+};
+
+const copyFrameOnAndroid = `,
+    );
+  fs.writeFileSync(hook, script);
+}
 
 let source = fs.readFileSync(file, 'utf8');
 
@@ -58,6 +117,10 @@ import android.os.Looper;
 import android.util.Log;`,
 );
 
+// Two pictures are kept open (see keep), so there is room for more than the two it had.
+replace('2,\n                        HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE', '4,\n                        HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE');
+replace('ImageFormat.PRIVATE, 2);', 'ImageFormat.PRIVATE, 4);');
+
 // More than one thread reads these.
 replace('private boolean isPlaying = false;', 'private volatile boolean isPlaying = false;');
 replace('private HardwareBuffer lastBuffer = null;', 'private volatile HardwareBuffer lastBuffer = null;');
@@ -70,6 +133,8 @@ replace(
     private boolean inputEnded = false;
     private boolean exact = false;
     private HardwareBuffer handedOut = null;
+    private Image shownImage = null;
+    private Image priorImage = null;
     private volatile long playFromNs = 0;
     private volatile double playFromMs = 0;
     // The decoder is worked by one thread at a time: whoever holds this.
@@ -253,8 +318,7 @@ replaceBlock(
             try {
                 Image image = imageReader.acquireLatestImage();
                 if (image != null) {
-                    lastBuffer = image.getHardwareBuffer();
-                    image.close();
+                    keep(image);
                     pendingSeek = false;
                 }
             } finally {
@@ -268,6 +332,20 @@ replaceBlock(
         }
         handedOut = newest;
         return newest;
+    }
+
+    /**
+     * A picture's buffer goes back to the decoder when the picture is closed, and the decoder may
+     * at once write a later frame into it. So the newest is kept open, and the one before it too,
+     * which may still be being copied for the screen. Called while holding decoding.
+     */
+    private void keep(Image image) {
+        if (priorImage != null) {
+            priorImage.close();
+        }
+        priorImage = shownImage;
+        shownImage = image;
+        lastBuffer = image.getHardwareBuffer();
     }
 
     private void decodeTo(double timestamp) {
@@ -306,8 +384,7 @@ replaceBlock(
         for (int tries = 0; pendingSeek && !released && tries < 1000; tries++) {
             Image image = imageReader.acquireLatestImage();
             if (image != null) {
-                lastBuffer = image.getHardwareBuffer();
-                image.close();
+                keep(image);
                 pendingSeek = false;
                 exact = true;
             } else {
@@ -465,6 +542,14 @@ replaceBlock(
 
     private void releaseDecoder() {
         lastBuffer = null;
+        if (priorImage != null) {
+            priorImage.close();
+            priorImage = null;
+        }
+        if (shownImage != null) {
+            shownImage.close();
+            shownImage = null;
+        }
         if (decoder != null) {
             decoder.stop();
             decoder.release();
