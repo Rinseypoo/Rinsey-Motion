@@ -1,18 +1,33 @@
 /**
- * Skia's Android video `seek` jumps to the nearest key frame and then stops there, so scrubbing
- * a paused video shows the wrong picture. This rewrites it to decode on to the requested time.
- * Run after installing (package.json does). Fails loudly if the library source has changed.
+ * Two changes to Skia's Android video reader, made after installing (package.json does).
+ * - `seek` jumps to the nearest key frame and then stops there, so scrubbing a paused video
+ *   shows the wrong picture. It is rewritten to decode on to the requested time.
+ * - `nextImage` is asked on every screen redraw and hands back the same picture each time, which
+ *   is then copied and drawn again, without end, even while paused. It now answers only when the
+ *   picture has changed, and while playing decodes a frame only once its time has come.
+ * Fails loudly if the library source has changed.
  */
 import * as fs from 'node:fs';
 
-const file = process.argv[2] ?? 'node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/RNSkVideo.java';
+const LIBRARY = 'node_modules/@shopify/react-native-skia/android';
+const file = process.argv[2] ?? `${LIBRARY}/src/main/java/com/reactnative/skia/RNSkVideo.java`;
+// The part in C++, which logs a line whenever there is no new picture.
+const native = process.argv[3] ?? `${LIBRARY}/cpp/rnskia-android/RNSkAndroidVideo.cpp`;
 const MARK = '// rinse: accurate seek';
 
 if (!fs.existsSync(file)) {
   console.log('patch-skia: library not installed yet, nothing to do');
   process.exit(0);
 }
+// No new picture is now an ordinary answer, so it is no longer logged.
+const LOG = 'RNSkLogger::logToConsole("Buffer not found");';
+const QUIET = '// rinse: nothing new to show';
+const cpp = fs.readFileSync(native, 'utf8');
+if (cpp.includes(LOG)) fs.writeFileSync(native, cpp.replace(LOG, QUIET));
+else if (!cpp.includes(QUIET)) throw new Error(`patch-skia: ${native} has changed; could not find:\n${LOG}`);
+
 let source = fs.readFileSync(file, 'utf8');
+
 if (source.includes(MARK)) process.exit(0);
 
 function replace(find, put) {
@@ -34,7 +49,10 @@ replace(
     private long seekStartedNs = 0;
     private long decodedUs = -1;
     private boolean inputEnded = false;
-    private boolean exact = false;`,
+    private boolean exact = false;
+    private HardwareBuffer handedOut = null;
+    private long playFromNs = 0;
+    private double playFromMs = 0;`,
 );
 
 // Do not drain past the wanted frame while its image is still on the way.
@@ -43,7 +61,11 @@ replace(
   `if (pendingSeek && System.nanoTime() - seekStartedNs > 500_000_000L) {
             pendingSeek = false;
         }
-        if (!pendingSeek && !decoderOutputAvailable()) {`,
+        // While playing, the next frame is decoded when its time has come. This is asked once per
+        // screen redraw, which is far more often than a video has frames.
+        boolean due = !isPlaying || lastBuffer == null
+                || lastFrameTimeMs < playFromMs + (System.nanoTime() - playFromNs) / 1e6 - 500.0 / (frameRate > 0 ? frameRate : 30);
+        if (due && !pendingSeek && !decoderOutputAvailable()) {`,
 );
 
 replaceBlock(
@@ -51,6 +73,8 @@ replaceBlock(
   '@DoNotStrip\n    public Point getSize',
   `public void seek(double timestamp) {
         ${MARK}
+        // Whoever asks next is told what is on show, changed or not.
+        handedOut = null;
         if (mediaPlayer != null && isPrepared) {
             mediaPlayer.seekTo((int) timestamp, MediaPlayer.SEEK_CLOSEST); // audio
         }
@@ -101,6 +125,8 @@ replaceBlock(
                 }
             }
         }
+        playFromNs = System.nanoTime();
+        playFromMs = lastFrameTimeMs;
     }
 
     /** Decodes without showing anything until the first frame at or after the given time. */
@@ -148,6 +174,39 @@ replaceBlock(
 // Playing moves on from whatever a seek showed.
 replace('public void play() {', 'public void play() {\n        exact = false;');
 
+// The clock that frames are timed against starts when playing does.
+replace(
+  'if (mediaPlayer == null || isPlaying) {\n            return;\n        }',
+  `if (mediaPlayer == null || isPlaying) {
+            return;
+        }
+        playFromNs = System.nanoTime();
+        playFromMs = lastFrameTimeMs;`,
+);
+replace(
+  'mp.start();\n                    isPlaying = true;',
+  `playFromNs = System.nanoTime();
+                    playFromMs = lastFrameTimeMs;
+                    mp.start();
+                    isPlaying = true;`,
+);
+
+// The same picture again is not handed over.
+replace(
+  'public HardwareBuffer nextImage() {',
+  `public HardwareBuffer nextImage() {
+        HardwareBuffer next = latestImage();
+        // Handing the same picture over would have it copied and drawn again.
+        if (next == handedOut) {
+            return null;
+        }
+        handedOut = next;
+        return next;
+    }
+
+    private HardwareBuffer latestImage() {`,
+);
+
 // Keep the position honest during playback too.
 replace(
   'decoder.releaseOutputBuffer(outputBufferId, true);\n            return true;',
@@ -162,4 +221,4 @@ replace('lastFrameTimeMs = info.presentationTimeUs / 1000.0;\n            // If'
 replace('isEOS = true;\n            } else {', 'isEOS = true;\n                inputEnded = true;\n            } else {');
 
 fs.writeFileSync(file, source);
-console.log('patch-skia: video seeking patched');
+console.log('patch-skia: video reading patched');

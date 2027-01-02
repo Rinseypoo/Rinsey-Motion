@@ -421,6 +421,7 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
     let reportedAt = 0;
     let pictures = 0;
     const began = previous;
+    const from = position;
     const tick = () => {
       const { project: p, total: end, sources: all, keyOf: key } = live.current;
       const now = Date.now();
@@ -462,7 +463,9 @@ export function Preview({ project, frame, playing, selectedId, moving, onFrame, 
     handle = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(handle);
-      console.log(`Played ${pictures} pictures in ${Date.now() - began} ms`);
+      // Read by the device test, which compares how far it got with the time that took.
+      const seconds = (position - from) / live.current.project.fps;
+      console.log(`Played ${pictures} pictures, ${seconds.toFixed(1)} s of video, in ${Date.now() - began} ms`);
     };
   }, [playing]);
 
