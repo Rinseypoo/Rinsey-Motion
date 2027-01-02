@@ -80,6 +80,9 @@ if at=$(find_at 'Play'); then
 else
   failed=1
 fi
+# With a clip selected the tool box covers the rows, so the clip is let go of first. Otherwise the
+# swipes land on the tools and nothing is scrubbed.
+tap 'Close clip tools'
 measure scrub scrub ${clip#* }
 shot "perf-$BUILD-scrubbed"
 adb logcat -d | grep -q 'FATAL EXCEPTION' && { echo "$BUILD crashed"; failed=1; }
